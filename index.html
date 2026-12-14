@@ -1,1700 +1,900 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Universal Book PDF Extractor — NL Rules & Format Memory</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal Book Catalog & Amazon Enrichment Studio (v3)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #162033;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .status-pill {
+      font-size: 0.8rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+    }
+    .dot.online { background: var(--success); }
 
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+    }
 
-    <!-- Google Fonts: Inter & JetBrains Mono -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    .global-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .global-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+    label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 4px;
+    }
+    select, input[type="text"], input[type="number"], textarea {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      font-family: inherit;
+    }
+    select:focus, input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
 
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      color: var(--accent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      font-size: 0.75rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 6px;
+      color: var(--muted);
+    }
 
-    <!-- Mozilla PDF.js -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    .btn {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn:hover { background: var(--accent-hover); color: #fff; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--accent); background: #1e293b; }
+    .btn-success { background: var(--success); color: #052e16; }
+    .btn-success:hover { background: #16a34a; color: #fff; }
+    .btn-warn { background: var(--warn); color: #1f1300; }
+    .btn-warn:hover { background: #d97706; color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
 
-    <!-- SheetJS (xlsx) for Excel Export -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    },
-                    colors: {
-                        brand: {
-                            50: '#eef2ff',
-                            100: '#e0e7ff',
-                            500: '#6366f1',
-                            600: '#4f46e5',
-                            700: '#4338ca',
-                        }
-                    }
-                }
-            }
-        };
-    </script>
-    <style>
-        /* Subtle scrollbars for dense multi-page extraction tables and logs */
-        ::-webkit-scrollbar { width: 7px; height: 7px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 9999px; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-    </style>
+    .row-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .checkbox-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .log-box {
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      max-height: 165px;
+      overflow-y: auto;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+    }
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .table-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .table-scroll {
+      overflow-x: auto;
+      max-height: 520px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+    th, td {
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    th {
+      background: var(--panel-2);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      color: var(--accent);
+    }
+    tr:hover td { background: rgba(56, 189, 248, 0.06); }
+    .saved-rules-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .rule-chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .rule-chip button {
+      background: none;
+      border: none;
+      color: var(--danger);
+      cursor: pointer;
+      font-weight: bold;
+      padding: 0 2px;
+    }
+  </style>
 </head>
-<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+<body>
+  <header>
+    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v3 Auto-Checkpoint & Resume</span></h1>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <span class="status-pill" id="serverStatus">
+        <span class="dot" id="serverDot"></span>
+        <span id="serverStatusText">Checking Local Helper (localhost:8000)...</span>
+      </span>
+      <button class="btn btn-secondary" onclick="checkServer()">Refresh Status</button>
+    </div>
+  </header>
 
-    <!-- Toast Notification Container (No alert() used anywhere) -->
-    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
-
-    <!-- Top Header -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-3 min-w-0">
-                <div class="bg-indigo-600 text-white p-2.5 rounded-xl shadow-xs shrink-0">
-                    <i data-lucide="book-marked" class="w-5 h-5"></i>
-                </div>
-                <div class="min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">
-                            Universal PDF Book Extractor
-                        </h1>
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            NL Rule Builder + Format Memory
-                        </span>
-                    </div>
-                    <p class="text-xs text-slate-500 truncate">
-                        English / Hinglish Rules • Auto Format Signature • 300+ Books Batch Mode • Excel (.xlsx) Export
-                    </p>
-                </div>
-            </div>
-
-            <div class="flex items-center gap-2 flex-wrap">
-                <button type="button" onclick="openModal('memory-modal')" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
-                    <i data-lucide="database" class="w-4 h-4 text-indigo-600"></i>
-                    <span>Saved Formats</span>
-                    <span id="saved-formats-badge" class="px-1.5 py-0.2 bg-indigo-600 text-white text-xs font-semibold rounded-full">0</span>
-                </button>
-                <button type="button" onclick="openModal('github-modal')" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition">
-                    <i data-lucide="github" class="w-4 h-4"></i>
-                    <span class="hidden sm:inline">GitHub Pages</span>
-                </button>
-                <button type="button" onclick="exportToExcel()" id="export-excel-btn" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition">
-                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
-                    <span>Export Excel (.xlsx)</span>
-                </button>
-            </div>
+  <div class="container">
+    <!-- Global Controls -->
+    <div class="global-bar">
+      <div class="global-controls">
+        <div>
+          <label for="amazonDomain">Target Amazon Marketplace</label>
+          <select id="amazonDomain">
+            <option value="amazon.in">amazon.in (India - INR)</option>
+            <option value="amazon.com">amazon.com (USA - USD)</option>
+          </select>
         </div>
-    </header>
-
-    <!-- Main Content -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-
-        <!-- Step Flow Strip -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <div class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 shadow-2xs">
-                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">1</span>
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold text-slate-900 truncate">Upload PDF & Fingerprint</p>
-                    <p class="text-[11px] text-slate-500 truncate">Auto-detects layout signature</p>
-                </div>
-            </div>
-            <div class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 shadow-2xs">
-                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">2</span>
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold text-slate-900 truncate">Write Rule & Click Run</p>
-                    <p class="text-[11px] text-slate-500 truncate">Compiles & saves format rule</p>
-                </div>
-            </div>
-            <div class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 shadow-2xs">
-                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">3</span>
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold text-slate-900 truncate">Review & Edit Rows</p>
-                    <p class="text-[11px] text-slate-500 truncate">Inspect all extracted books</p>
-                </div>
-            </div>
-            <div class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 shadow-2xs">
-                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">4</span>
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold text-slate-900 truncate">Download Excel</p>
-                    <p class="text-[11px] text-slate-500 truncate">.xlsx with Books & Rules</p>
-                </div>
-            </div>
+        <div>
+          <label for="browserChoice">Real Installed Browser</label>
+          <select id="browserChoice">
+            <option value="chrome">Google Chrome (Real Profile)</option>
+            <option value="edge">Microsoft Edge (Real Profile)</option>
+          </select>
         </div>
-
-        <!-- Matched Saved Format Banner (Shown dynamically when a known PDF format is detected) -->
-        <div id="matched-format-banner" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-            <div class="flex items-start sm:items-center gap-3">
-                <div class="p-2 bg-emerald-600 text-white rounded-xl shrink-0">
-                    <i data-lucide="sparkles" class="w-4 h-4"></i>
-                </div>
-                <div>
-                    <p class="text-xs sm:text-sm font-bold text-emerald-950" id="matched-format-title">
-                        Saved Format Matched!
-                    </p>
-                    <p class="text-xs text-emerald-800 mt-0.5" id="matched-format-desc">
-                        A previously saved rule was automatically loaded for this PDF layout.
-                    </p>
-                </div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <button type="button" onclick="runExtractionPipeline(true)" class="px-3 py-1.5 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl transition">
-                    Re-Run Saved Rule
-                </button>
-                <button type="button" onclick="dismissMatchedBanner()" class="px-3 py-1.5 text-xs font-medium bg-white border border-emerald-300 text-emerald-900 hover:bg-emerald-100 rounded-xl transition">
-                    Customize Rule
-                </button>
-            </div>
+        <div>
+          <label for="maxPagesPerLink">Pages Per Link (Min 2–3)</label>
+          <input type="number" id="maxPagesPerLink" value="3" min="1" max="10" style="width: 85px;" />
         </div>
-
-        <!-- STEP 1 & STEP 2: PDF Upload + Format Fingerprint (Left) & Natural Language Rule Builder + RUN (Right) -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-            <!-- Left Column (5 cols): PDF Upload, Fingerprint & Page Preview -->
-            <div class="lg:col-span-5 space-y-4">
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-4">
-                    <div class="flex items-center justify-between">
-                        <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                            <i data-lucide="file-up" class="w-4 h-4 text-indigo-600"></i>
-                            1. PDF Upload & Format Signature
-                        </h2>
-                        <button type="button" onclick="loadSampleCatalogPdf()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1">
-                            <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
-                            Load 10-Page Sample
-                        </button>
-                    </div>
-
-                    <!-- Dropzone -->
-                    <div id="drop-zone" onclick="document.getElementById('pdf-file-input').click()" class="border-2 border-dashed border-indigo-200 hover:border-indigo-500 bg-slate-50/70 hover:bg-indigo-50/40 rounded-2xl p-5 text-center cursor-pointer transition">
-                        <input type="file" id="pdf-file-input" accept=".pdf,application/pdf" multiple class="hidden" onchange="handlePdfInputChange(event)">
-                        <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto mb-2">
-                            <i data-lucide="upload-cloud" class="w-5 h-5"></i>
-                        </div>
-                        <p class="text-xs sm:text-sm font-semibold text-slate-800">Drop PDF file(s) here or click to browse</p>
-                        <p class="text-[11px] text-slate-500 mt-1">Supports multi-page catalogs (10+ pages, 30–40+ books/page)</p>
-                    </div>
-
-                    <!-- Active PDF Info & Format Fingerprint Box -->
-                    <div id="pdf-fingerprint-card" class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5 text-xs">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="font-semibold text-slate-500 uppercase tracking-wider text-[10px]">Active PDF</span>
-                            <span id="active-pdf-meta" class="font-mono text-slate-600">None loaded</span>
-                        </div>
-                        <p id="active-pdf-name" class="font-semibold text-slate-900 truncate">No PDF selected yet</p>
-
-                        <div class="pt-2 border-t border-slate-200/80 space-y-2">
-                            <div class="flex items-center justify-between gap-2">
-                                <label for="format-profile-name" class="text-[11px] font-semibold text-slate-700">
-                                    Format Name (Auto-Saved Memory):
-                                </label>
-                                <span id="fingerprint-hash-badge" class="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-200 text-slate-700">
-                                    SIG: --
-                                </span>
-                            </div>
-                            <input type="text" id="format-profile-name" placeholder="e.g., Catalog Format A (Bold Title + 'by' Author)"
-                                class="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
-                            <p id="fingerprint-summary" class="text-[11px] text-slate-500 leading-relaxed">
-                                Upload a PDF to compute its structural fingerprint (header cues, line cadence, ISBN/weight/label markers).
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Uploaded Files Switcher -->
-                    <div>
-                        <div class="flex items-center justify-between mb-1.5">
-                            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Loaded PDFs (<span id="loaded-pdf-count">0</span>)</span>
-                            <button type="button" onclick="clearLoadedPdfs()" class="text-[11px] text-rose-600 hover:underline">Reset PDFs</button>
-                        </div>
-                        <div id="loaded-pdf-list" class="space-y-1.5 max-h-32 overflow-y-auto">
-                            <p class="text-xs text-slate-400 italic py-2 text-center">No PDFs loaded yet.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Raw Page Text Preview (Helps user verify text & test rules) -->
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                        <label for="page-preview-select" class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                            <i data-lucide="eye" class="w-4 h-4 text-indigo-600"></i>
-                            Extracted PDF Text Preview
-                        </label>
-                        <select id="page-preview-select" onchange="renderPagePreview()" class="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 outline-none">
-                            <option value="0">Page 1</option>
-                        </select>
-                    </div>
-                    <textarea id="raw-page-preview" readonly placeholder="Extracted page text will appear here. If a PDF is scanned/image-only with no selectable text, a warning will alert you."
-                        class="w-full h-40 p-2.5 text-[11px] font-mono bg-slate-900 text-slate-100 rounded-xl border border-slate-700 focus:outline-none resize-none leading-relaxed"></textarea>
-                </div>
-            </div>
-
-            <!-- Right Column (7 cols): Natural Language Instruction Box + RUN Button + Compiled Rule & Log -->
-            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs flex flex-col justify-between space-y-5">
-                <div class="space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                                <i data-lucide="wand-2" class="w-5 h-5 text-indigo-600"></i>
-                                2. Natural Language Rule Instruction & Run
-                            </h2>
-                            <p class="text-xs text-slate-500 mt-0.5">
-                                Write in plain English or Hinglish how fields appear in your PDF. Clicking <strong>Run</strong> compiles the rule, saves it for this PDF format, and extracts all rows.
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Preset Quick-Fill Chips -->
-                    <div class="space-y-1.5">
-                        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Quick Instruction Presets (Click to Fill):</span>
-                        <div class="flex flex-wrap gap-1.5">
-                            <button type="button" onclick="applyPresetInstruction('bold_by_skip_desc')" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl transition">
-                                Title Bold/First + "by" Author + Ignore Description
-                            </button>
-                            <button type="button" onclick="applyPresetInstruction('labeled_catalog')" class="px-2.5 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl transition">
-                                Labeled Fields (Title, Author, ISBN, Binding, Publisher, Weight)
-                            </button>
-                            <button type="button" onclick="applyPresetInstruction('pipe_table')" class="px-2.5 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl transition">
-                                Pipe / Tabular List Format
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Natural Language Instruction Textarea -->
-                    <div class="space-y-1.5">
-                        <label for="nl-instruction-input" class="text-xs font-semibold text-slate-700">
-                            Your PDF Extraction Instruction (English / Hinglish):
-                        </label>
-                        <textarea id="nl-instruction-input" rows="4"
-                            placeholder="Example: Har page pe 30-40 books hain; book ka naam bold ya entry ke shuru mein hota hai, author 'by' ke baad aata hai, aur uske baad book ke bare mein thoda description likha hai jise ignore karna hai; sirf title aur author (aur mil sake to isbn, binding, publisher, weight) nikalna hai."
-                            class="w-full p-3.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white outline-none transition leading-relaxed"></textarea>
-                    </div>
-
-                    <!-- Optional Gemini API Key + Batch/Dedupe Controls -->
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200/90 items-end">
-                        <div class="sm:col-span-7 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <label for="gemini-key-input" class="text-[11px] font-semibold text-slate-700 flex items-center gap-1">
-                                    <i data-lucide="key-round" class="w-3.5 h-3.5 text-indigo-600"></i>
-                                    Optional Gemini API Key <span class="font-normal text-slate-400">(Works without key too!)</span>
-                                </label>
-                                <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-[11px] text-indigo-600 hover:underline">Get Key</a>
-                            </div>
-                            <input type="password" id="gemini-key-input" onchange="saveGeminiKey()" placeholder="Optional: AIzaSy... (Leave blank for local rule engine)"
-                                class="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
-                        </div>
-
-                        <div class="sm:col-span-3 space-y-1">
-                            <label for="batch-size-select" class="text-[11px] font-semibold text-slate-700">Pages / Batch</label>
-                            <select id="batch-size-select" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg outline-none">
-                                <option value="1" selected>1 Page / Batch (Safest)</option>
-                                <option value="2">2 Pages / Batch</option>
-                                <option value="4">4 Pages / Batch</option>
-                            </select>
-                        </div>
-
-                        <div class="sm:col-span-2 flex items-center gap-1.5 pb-1">
-                            <input type="checkbox" id="dedupe-checkbox" checked class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500">
-                            <label for="dedupe-checkbox" class="text-xs font-medium text-slate-700 cursor-pointer" title="Remove duplicate Title + Author / ISBN entries">Dedup</label>
-                        </div>
-                    </div>
-
-                    <!-- Primary RUN Button + Progress Bar -->
-                    <div class="space-y-2.5">
-                        <div class="flex flex-col sm:flex-row gap-2.5">
-                            <button type="button" id="run-extract-btn" onclick="runExtractionPipeline(false)" class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] rounded-xl shadow-sm transition cursor-pointer">
-                                <i data-lucide="play" class="w-4 h-4 fill-current"></i>
-                                <span>Run Rule & Extract Books</span>
-                            </button>
-                            <button type="button" onclick="compileOnlyPreview()" class="inline-flex items-center justify-center gap-1.5 px-4 py-3 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
-                                <i data-lucide="code-2" class="w-4 h-4 text-indigo-600"></i>
-                                <span>Compile Rule Only</span>
-                            </button>
-                        </div>
-
-                        <!-- Live Progress Bar -->
-                        <div id="progress-container" class="hidden space-y-1">
-                            <div class="flex justify-between text-[11px] font-medium text-slate-600">
-                                <span id="progress-label">Processing batches...</span>
-                                <span id="progress-percent">0%</span>
-                            </div>
-                            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                                <div id="progress-bar-fill" class="h-full bg-indigo-600 transition-all duration-300" style="width: 0%"></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Compiled Rule Summary & Live Execution Log -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                    <div class="bg-slate-900 text-slate-100 rounded-xl p-3 space-y-1.5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-300">Compiled Rule JSON</span>
-                            <span id="compiled-engine-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">Local Compiler</span>
-                        </div>
-                        <pre id="compiled-rule-display" class="text-[11px] font-mono text-emerald-300 overflow-x-auto max-h-32 leading-relaxed">// Click "Run Rule & Extract Books" or "Compile Rule Only" to see how your instruction was compiled into extraction rules.</pre>
-                    </div>
-
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Execution & Diagnosis Log</span>
-                            <button type="button" onclick="clearExecutionLog()" class="text-[10px] text-slate-500 hover:text-slate-800">Clear</button>
-                        </div>
-                        <div id="execution-log-box" class="text-[11px] font-mono text-slate-700 overflow-y-auto max-h-32 space-y-1 leading-snug">
-                            <p class="text-slate-400">Ready. Upload a PDF or click "Load 10-Page Sample" to test.</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
+        <div>
+          <label for="serverUrl">Local Python Helper URL</label>
+          <input type="text" id="serverUrl" value="http://127.0.0.1:8000" style="width: 190px;" />
         </div>
-
-        <!-- STEP 3 & STEP 4: Extracted Books Preview Table + Excel Export -->
-        <section class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                        <span>3. Extracted Books Preview</span>
-                        <span id="extracted-rows-count" class="px-2.5 py-0.5 text-xs font-bold bg-indigo-100 text-indigo-800 rounded-full">0</span>
-                    </h2>
-                    <p class="text-xs text-slate-500 mt-0.5">
-                        All extracted rows are editable inline before exporting to Excel (<code>.xlsx</code>).
-                    </p>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2">
-                    <div class="relative">
-                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                        <input type="text" id="table-filter-input" oninput="renderExtractedTable()" placeholder="Filter title, author, ISBN..."
-                            class="pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none w-44 sm:w-60">
-                    </div>
-                    <button type="button" onclick="addManualBookRow()" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
-                        <i data-lucide="plus" class="w-4 h-4"></i>
-                        <span>Add Row</span>
-                    </button>
-                    <button type="button" onclick="clearExtractedRows()" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition">
-                        <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        <span>Clear Rows</span>
-                    </button>
-                </div>
-            </div>
-
-            <div class="overflow-x-auto max-h-[520px]">
-                <table class="w-full text-left border-collapse">
-                    <thead class="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                        <tr>
-                            <th class="py-3 px-2.5 w-11 text-center">#</th>
-                            <th class="py-3 px-2.5 w-16 text-center">Page</th>
-                            <th class="py-3 px-3 min-w-[220px]">Title</th>
-                            <th class="py-3 px-3 min-w-[160px]">Author</th>
-                            <th class="py-3 px-3 min-w-[135px]">ISBN</th>
-                            <th class="py-3 px-3 min-w-[115px]">Binding</th>
-                            <th class="py-3 px-3 min-w-[150px]">Publisher</th>
-                            <th class="py-3 px-3 min-w-[100px]">Weight</th>
-                            <th class="py-3 px-2.5 w-12 text-center">Del</th>
-                        </tr>
-                    </thead>
-                    <tbody id="extracted-rows-tbody" class="divide-y divide-slate-100 text-xs sm:text-sm">
-                        <tr>
-                            <td colspan="9" class="py-12 text-center text-slate-400">
-                                No extracted books yet. Upload a PDF (or click <strong>"Load 10-Page Sample"</strong>) and click <strong>"Run Rule & Extract Books"</strong>.
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    </main>
-
-    <!-- Modal 1: Saved Format Rules Memory -->
-    <div id="memory-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-2xs z-40 hidden items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-xl border border-slate-200 max-h-[85vh] flex flex-col">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-200">
-                <div class="flex items-center gap-2">
-                    <i data-lucide="database" class="w-5 h-5 text-indigo-600"></i>
-                    <h3 class="text-lg font-bold text-slate-900">Saved PDF Format Rules Memory</h3>
-                </div>
-                <button type="button" onclick="closeModal('memory-modal')" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
-            </div>
-
-            <p class="text-xs text-slate-600 mt-3">
-                Rules are saved automatically in your browser's <code>localStorage</code> per PDF format signature. When a matching PDF is uploaded later, the rule loads automatically. You can also export/import JSON to back up or share rules.
-            </p>
-
-            <div id="saved-formats-list" class="mt-4 flex-1 overflow-y-auto space-y-3 pr-1"></div>
-
-            <div class="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                    <button type="button" onclick="exportRulesToJson()" class="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl">
-                        Export Rules JSON
-                    </button>
-                    <label class="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl cursor-pointer">
-                        Import Rules JSON
-                        <input type="file" accept=".json,application/json" class="hidden" onchange="importRulesFromJson(event)">
-                    </label>
-                </div>
-                <button type="button" onclick="closeModal('memory-modal')" class="px-4 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl">
-                    Close
-                </button>
-            </div>
+        <div style="padding-top:18px;">
+          <label class="checkbox-line">
+            <input type="checkbox" id="enrichPdfOnAmazon" checked />
+            Enrich PDF books on Amazon (Fetch ALL bindings & fill blank columns)
+          </label>
         </div>
+      </div>
+
+      <div class="row-actions">
+        <button class="btn" id="runAllBtn" onclick="runUnifiedPipeline(false)">🚀 Run All Queued Tasks</button>
+        <button class="btn btn-warn" id="resumeBtn" onclick="runUnifiedPipeline(true)">⏯️ Resume From Checkpoint</button>
+        <button class="btn btn-success" onclick="exportExcel()">📥 Export Final Excel (.xlsx)</button>
+        <button class="btn btn-danger" onclick="clearAllDataAndCheckpoint()">Reset All & Checkpoint</button>
+      </div>
     </div>
 
-    <!-- Modal 2: GitHub Pages Deployment Guide -->
-    <div id="github-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-2xs z-40 hidden items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-200">
-                <div class="flex items-center gap-2">
-                    <i data-lucide="github" class="w-5 h-5 text-slate-900"></i>
-                    <h3 class="text-lg font-bold text-slate-900">Host on GitHub Pages</h3>
-                </div>
-                <button type="button" onclick="closeModal('github-modal')" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
-            </div>
-            <ol class="mt-4 space-y-3 text-xs sm:text-sm text-slate-600 list-decimal list-inside">
-                <li>Create a new GitHub repository and upload this single file named <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono">index.html</code>.</li>
-                <li>Go to <strong>Settings → Pages</strong>, select branch <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono">main</code> and folder <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono">/ (root)</code>, then click <strong>Save</strong>.</li>
-                <li>Open your live <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono">https://&lt;username&gt;.github.io/&lt;repo&gt;/</code> link. Your API key and learned format rules stay in your browser's <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono">localStorage</code>.</li>
-            </ol>
-            <div class="mt-5 flex justify-end">
-                <button type="button" onclick="closeModal('github-modal')" class="px-4 py-2 text-xs font-semibold bg-slate-900 text-white rounded-xl">Done</button>
-            </div>
+    <!-- 3 Input Modules -->
+    <div class="grid-3">
+      <!-- 1. Multi-PDF Extractor + Natural Language Rules -->
+      <div class="card">
+        <h2>1. Multi-PDF Extractor <span class="badge">Self-Learning Rules</span></h2>
+        <div>
+          <label for="pdfFiles">Upload Multiple PDFs (e.g. 2–5 catalogs at once)</label>
+          <input type="file" id="pdfFiles" accept="application/pdf" multiple style="width:100%;" />
         </div>
+        <div>
+          <label for="nlRuleInput">Natural Language Format Instruction</label>
+          <textarea id="nlRuleInput" rows="3" style="width:100%;" placeholder="Example: Title is in bold/first line, author comes after 'by', ignore short description paragraphs, extract ISBN if present."></textarea>
+        </div>
+        <div class="row-actions">
+          <button class="btn btn-secondary" onclick="extractPdfsOnly()">Extract PDFs Only</button>
+          <button class="btn btn-secondary" onclick="saveCurrentRule()">💾 Save Rule for Format</button>
+        </div>
+        <div>
+          <label>Saved Format Rules (Auto-applied on matching PDFs):</label>
+          <div class="saved-rules-list" id="savedRulesList"></div>
+        </div>
+      </div>
+
+      <!-- 2. Bulk ISBN Lookup (Exact Binding Match) -->
+      <div class="card">
+        <h2>2. Bulk ISBN Exact Matcher <span class="badge">Exact Binding Only</span></h2>
+        <div>
+          <label for="isbnList">Paste 50–100+ ISBNs (one per line, or comma/space separated)</label>
+          <textarea id="isbnList" rows="6" style="width:100%;" placeholder="9780143452126&#10;9789356291234&#10;9780670097111"></textarea>
+        </div>
+        <div style="font-size:0.8rem; color:var(--muted);">
+          Opens each ISBN on selected Amazon site, verifies product page ISBN, and extracts <strong>only the matching binding</strong>.
+        </div>
+        <div class="row-actions">
+          <button class="btn btn-secondary" onclick="runIsbnQueue()">🔍 Run ISBN Queue</button>
+          <span class="badge" id="isbnCountBadge">0 ISBNs</span>
+        </div>
+      </div>
+
+      <!-- 3. Multiple Catalog / Best Seller / Vendor Links -->
+      <div class="card">
+        <h2>3. Multi-Link Book Harvester <span class="badge">Carousels + Multi-Page</span></h2>
+        <div>
+          <label for="linkList">Paste Multiple Links (Amazon Best Sellers, Hot New Releases, Award Winners, Vendor Pages — 1 per line)</label>
+          <textarea id="linkList" rows="6" style="width:100%;" placeholder="https://www.amazon.in/gp/bestsellers/books/&#10;https://www.amazon.com/gp/new-releases/books/"></textarea>
+        </div>
+        <div style="font-size:0.8rem; color:var(--muted);">
+          Clicks carousel/slider arrows to reveal hidden books (6–12+ per shelf), navigates across 2–3+ pages, and extracts <strong>all bindings</strong>.
+        </div>
+        <div class="row-actions">
+          <button class="btn btn-secondary" onclick="runLinkQueue()">🌐 Run Link Queue</button>
+          <span class="badge" id="linkCountBadge">0 Links</span>
+        </div>
+      </div>
     </div>
 
-    <script>
-        // =========================================================================
-        // 1. INITIALIZATION & STATE MANAGEMENT
-        // =========================================================================
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    <!-- Live Activity Log -->
+    <div class="log-box" id="logBox">Ready. v3 automatically saves progress to browser backup + server checkpoint (<code>progress_checkpoint.json</code>) so power/internet drops can resume where left off.</div>
 
-        const STORAGE_KEYS = {
-            FORMAT_RULES: 'universal_pdf_format_rules_v1',
-            API_KEY: 'universal_pdf_gemini_key_v1'
-        };
+    <!-- Unified Output Table -->
+    <div class="table-wrap">
+      <div class="table-header">
+        <div>
+          <strong>Extracted & Enriched Records:</strong> <span id="rowCount">0</span> rows <span class="badge" id="checkpointBadge">Checkpoint: None</span>
+        </div>
+        <div class="row-actions">
+          <input type="text" id="searchFilter" placeholder="Filter table..." oninput="renderTable()" />
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Source Input</th>
+              <th>ISBN</th>
+              <th>Title</th>
+              <th>Author</th>
+              <th>Binding</th>
+              <th>Publisher</th>
+              <th>Weight</th>
+              <th>Pub Date</th>
+              <th>Currency</th>
+              <th>Price</th>
+              <th>Sales Rank</th>
+              <th>Site</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
-        const appState = {
-            loadedPdfs: [],       // { id, name, pageCount, pages: [{ pageNum, text, hasBoldHint, lines }], signature, signatureMeta }
-            activePdfId: null,
-            matchedRuleId: null,
-            compiledRule: null,
-            extractedRows: [],     // { id, page, title, author, isbn, binding, publisher, weight, sourcePdf }
-            savedFormatRules: [],  // [ { id, name, signature, signatureMeta, instruction, compiledRule, updatedAt } ]
-            isRunning: false
-        };
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-        window.addEventListener('DOMContentLoaded', () => {
-            lucide.createIcons();
-            loadSavedRulesFromStorage();
-            const savedKey = localStorage.getItem(STORAGE_KEYS.API_KEY) || '';
-            document.getElementById('gemini-key-input').value = savedKey;
-            applyPresetInstruction('bold_by_skip_desc');
-            setupDragAndDrop();
-            updateSavedFormatsBadge();
+    const STORAGE_RULES_KEY = 'book_extractor_format_rules_v2';
+    const STORAGE_RECORDS_KEY = 'book_extractor_records_backup_v3';
+    const STORAGE_JOB_KEY = 'book_extractor_last_job_v3';
+
+    let records = loadBackupRecords();
+
+    function log(msg, type = 'info') {
+      const box = document.getElementById('logBox');
+      const time = new Date().toLocaleTimeString();
+      const color = type === 'err' ? '#f87171' : type === 'ok' ? '#4ade80' : type === 'warn' ? '#fbbf24' : '#38bdf8';
+      box.innerHTML += `<div><span style="color:#64748b">[${time}]</span> <span style="color:${color}">${msg}</span></div>`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function loadBackupRecords() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_RECORDS_KEY) || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function saveBackupRecords() {
+      try {
+        localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(records));
+      } catch (e) {}
+    }
+
+    function appendUniqueRecords(newRows) {
+      if (!Array.isArray(newRows) || !newRows.length) return 0;
+      const existingKeys = new Set(
+        records.map(r => `${(r.isbn || '').toUpperCase()}|${(r.title || '').toLowerCase()}|${(r.binding || '').toLowerCase()}|${(r.site || '').toLowerCase()}`)
+      );
+      let added = 0;
+      for (const r of newRows) {
+        const key = `${(r.isbn || '').toUpperCase()}|${(r.title || '').toLowerCase()}|${(r.binding || '').toLowerCase()}|${(r.site || '').toLowerCase()}`;
+        if (!existingKeys.has(key)) {
+          existingKeys.add(key);
+          records.push(r);
+          added++;
+        }
+      }
+      saveBackupRecords();
+      renderTable();
+      return added;
+    }
+
+    function getHelperSettings() {
+      const browserChoice = document.getElementById('browserChoice').value;
+      const maxPages = Math.max(1, Math.min(10, parseInt(document.getElementById('maxPagesPerLink').value || '3', 10)));
+      return {
+        browser_channel: browserChoice === 'edge' ? 'msedge' : 'chrome',
+        max_pages: maxPages
+      };
+    }
+
+    async function checkServer() {
+      const base = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
+      const dot = document.getElementById('serverDot');
+      const txt = document.getElementById('serverStatusText');
+      const cpBadge = document.getElementById('checkpointBadge');
+      try {
+        const res = await fetch(`${base}/health`);
+        if (res.ok) {
+          dot.classList.add('online');
+          txt.textContent = 'Local Helper Connected (Real Browser Ready)';
+          try {
+            const stRes = await fetch(`${base}/api/checkpoint-status`);
+            if (stRes.ok) {
+              const st = await stRes.json();
+              cpBadge.textContent = st.exists
+                ? `Checkpoint Saved: ${st.completed_count} items / ${st.rows_count} rows`
+                : 'Checkpoint: None';
+            }
+          } catch {}
+          return true;
+        }
+      } catch (e) {}
+      dot.classList.remove('online');
+      txt.textContent = 'Local Helper Offline (Run python server.py)';
+      return false;
+    }
+
+    function getSavedRules() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_RULES_KEY) || '[]');
+      } catch { return []; }
+    }
+
+    function renderSavedRules() {
+      const container = document.getElementById('savedRulesList');
+      const rules = getSavedRules();
+      if (!rules.length) {
+        container.innerHTML = '<span style="font-size:0.78rem; color:#64748b;">No saved rules yet.</span>';
+        return;
+      }
+      container.innerHTML = rules.map((r, idx) => `
+        <span class="rule-chip" title="${r.instruction}">
+          ${r.name}
+          <button onclick="deleteRule(${idx})">×</button>
+        </span>
+      `).join('');
+    }
+
+    function saveCurrentRule() {
+      const instruction = document.getElementById('nlRuleInput').value.trim();
+      if (!instruction) return alert('Write format instructions first.');
+      const name = prompt('Enter a short name for this PDF format rule (e.g., Penguin Catalog):', 'Format ' + (getSavedRules().length + 1));
+      if (!name) return;
+      const rules = getSavedRules();
+      rules.push({ name, instruction, createdAt: Date.now() });
+      localStorage.setItem(STORAGE_RULES_KEY, JSON.stringify(rules));
+      renderSavedRules();
+      log(`Saved PDF extraction rule: "${name}"`, 'ok');
+    }
+
+    function deleteRule(idx) {
+      const rules = getSavedRules();
+      rules.splice(idx, 1);
+      localStorage.setItem(STORAGE_RULES_KEY, JSON.stringify(rules));
+      renderSavedRules();
+    }
+
+    function parseInstructionConfig(instruction) {
+      const lower = (instruction || '').toLowerCase();
+      return {
+        authorAfterBy: lower.includes('by'),
+        ignoreDescription: lower.includes('ignore') || lower.includes('discription') || lower.includes('description'),
+        boldTitleHint: lower.includes('bold') || lower.includes('first line'),
+        raw: instruction
+      };
+    }
+
+    async function extractBooksFromPdfFile(file, instruction) {
+      const cfg = parseInstructionConfig(instruction);
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      log(`Reading "${file.name}" (${pdf.numPages} pages)...`);
+
+      const extracted = [];
+      const isbnRegex = /(?:97[89][- ]?)?\d{9}[\dX]/g;
+
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const textContent = await page.getTextContent();
+
+        const linesMap = new Map();
+        for (const item of textContent.items) {
+          const str = (item.str || '').trim();
+          if (!str) continue;
+          const y = Math.round(item.transform[5] / 4) * 4;
+          const fontName = (item.fontName || '').toLowerCase();
+          const isBold = fontName.includes('bold') || fontName.includes('black') || fontName.includes('heavy');
+          if (!linesMap.has(y)) linesMap.set(y, []);
+          linesMap.get(y).push({ str, x: item.transform[4], isBold });
+        }
+
+        const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
+        const lines = sortedYs.map(y => {
+          const parts = linesMap.get(y).sort((a, b) => a.x - b.x);
+          return {
+            text: parts.map(pt => pt.str).join(' ').replace(/\s+/g, ' ').trim(),
+            hasBold: parts.some(pt => pt.isBold)
+          };
         });
 
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toast-container');
-            const styles = {
-                info: 'bg-slate-900 text-white border-slate-700',
-                success: 'bg-emerald-700 text-white border-emerald-600',
-                warning: 'bg-amber-600 text-white border-amber-500',
-                error: 'bg-rose-700 text-white border-rose-600'
+        let currentBook = null;
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].text;
+          if (!line || line.length < 2) continue;
+          if (/^page\s+\d+/i.test(line)) continue;
+
+          const byMatch = line.match(/^(.+?)\s+(?:by|BY|By)\s+([A-Z][A-Za-z .'-]{2,60})$/);
+          const standaloneBy = line.match(/^(?:by|BY|By)[:\s]+([A-Z][A-Za-z .'-]{2,60})$/);
+          const isbnFound = (line.match(isbnRegex) || []).map(x => x.replace(/[- ]/g, '')).find(x => x.length === 10 || x.length === 13);
+
+          if (byMatch) {
+            if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
+            currentBook = {
+              sourceInput: `PDF: ${file.name}`,
+              isbn: isbnFound || '',
+              title: byMatch[1].trim(),
+              author: byMatch[2].trim(),
+              binding: '',
+              publisher: '',
+              weight: '',
+              pubDate: '',
+              currency: '',
+              price: '',
+              salesRank: '',
+              site: 'PDF Local'
             };
-            const el = document.createElement('div');
-            el.className = `${styles[type] || styles.info} border px-4 py-3 rounded-xl shadow-lg text-xs font-medium pointer-events-auto transition-all duration-300`;
-            el.textContent = message;
-            container.appendChild(el);
-            setTimeout(() => {
-                el.style.opacity = '0';
-                setTimeout(() => el.remove(), 300);
-            }, 3600);
-        }
-
-        function appendLog(msg, level = 'info') {
-            const box = document.getElementById('execution-log-box');
-            if (box.querySelector('p.text-slate-400')) box.innerHTML = '';
-            const colorClass = {
-                info: 'text-slate-700',
-                success: 'text-emerald-700 font-medium',
-                warning: 'text-amber-700 font-medium',
-                error: 'text-rose-700 font-semibold'
-            }[level] || 'text-slate-700';
-
-            const time = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            const line = document.createElement('div');
-            line.className = colorClass;
-            line.textContent = `[${time}] ${msg}`;
-            box.appendChild(line);
-            box.scrollTop = box.scrollHeight;
-        }
-
-        function clearExecutionLog() {
-            document.getElementById('execution-log-box').innerHTML = '<p class="text-slate-400">Log cleared.</p>';
-        }
-
-        function saveGeminiKey() {
-            const val = document.getElementById('gemini-key-input').value.trim();
-            localStorage.setItem(STORAGE_KEYS.API_KEY, val);
-            showToast(val ? 'Gemini API key saved in browser storage.' : 'API key cleared.', 'info');
-        }
-
-        // =========================================================================
-        // 2. PDF EXTRACTION (PAGE-BY-PAGE WITH FONT/BOLD CUES & SCANNED WARNING)
-        // =========================================================================
-        function setupDragAndDrop() {
-            const dz = document.getElementById('drop-zone');
-            ['dragenter', 'dragover'].forEach(evt => {
-                dz.addEventListener(evt, e => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    dz.classList.add('border-indigo-600', 'bg-indigo-50/70');
-                });
-            });
-            ['dragleave', 'drop'].forEach(evt => {
-                dz.addEventListener(evt, e => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    dz.classList.remove('border-indigo-600', 'bg-indigo-50/70');
-                });
-            });
-            dz.addEventListener('drop', e => {
-                const files = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-                if (files.length) ingestPdfFiles(files);
-                else showToast('Please drop valid .pdf files.', 'warning');
-            });
-        }
-
-        function handlePdfInputChange(e) {
-            const files = Array.from(e.target.files || []);
-            if (files.length) ingestPdfFiles(files);
-            e.target.value = '';
-        }
-
-        async function ingestPdfFiles(files) {
-            for (const file of files) {
-                appendLog(`Reading PDF: ${file.name} (${(file.size / 1024).toFixed(1)} KB)...`, 'info');
-                try {
-                    const arrayBuffer = await file.arrayBuffer();
-                    const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-                    const pages = [];
-                    let totalChars = 0;
-
-                    for (let p = 1; p <= pdfDoc.numPages; p++) {
-                        const page = await pdfDoc.getPage(p);
-                        const content = await page.getTextContent();
-                        const styles = content.styles || {};
-
-                        // Group items into visual rows using Y coordinate
-                        const rowBuckets = new Map();
-                        for (const item of content.items) {
-                            if (!item.str || !item.str.trim()) continue;
-                            const yKey = Math.round(item.transform[5] / 4) * 4;
-                            const fontName = item.fontName || '';
-                            const fontObj = styles[fontName] || {};
-                            const isBold = /bold|black|heavy|semibold|demi/i.test(fontName) || /bold|black|heavy|semibold/i.test(fontObj.fontFamily || '');
-
-                            if (!rowBuckets.has(yKey)) rowBuckets.set(yKey, []);
-                            rowBuckets.get(yKey).push({
-                                x: item.transform[4],
-                                str: item.str.trim(),
-                                isBold
-                            });
-                        }
-
-                        const sortedY = Array.from(rowBuckets.keys()).sort((a, b) => b - a);
-                        const lines = sortedY.map(y => {
-                            const items = rowBuckets.get(y).sort((a, b) => a.x - b.x);
-                            const lineText = items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
-                            const boldRatio = items.filter(i => i.isBold).length / Math.max(items.length, 1);
-                            return {
-                                text: lineText,
-                                isBoldLine: boldRatio >= 0.6
-                            };
-                        }).filter(l => l.text.length > 0);
-
-                        const pageText = lines.map(l => l.text).join('\n');
-                        totalChars += pageText.length;
-
-                        pages.push({
-                            pageNum: p,
-                            text: pageText,
-                            lines
-                        });
-                    }
-
-                    // Warn clearly if PDF appears to be scanned/image-only
-                    if (totalChars < 40) {
-                        appendLog(`WARNING: "${file.name}" has almost no selectable text (${totalChars} chars). It may be a scanned/image-only PDF.`, 'warning');
-                        showToast(`"${file.name}" looks like a scanned PDF with no selectable text.`, 'warning');
-                    } else {
-                        appendLog(`Parsed "${file.name}": ${pdfDoc.numPages} page(s), ${totalChars} characters extracted.`, 'success');
-                    }
-
-                    const sigInfo = computeFormatSignature(pages, file.name);
-                    const pdfRecord = {
-                        id: 'pdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                        name: file.name,
-                        pageCount: pdfDoc.numPages,
-                        pages,
-                        signature: sigInfo.signature,
-                        signatureMeta: sigInfo.meta
-                    };
-
-                    appState.loadedPdfs.unshift(pdfRecord);
-                    selectActivePdf(pdfRecord.id);
-                } catch (err) {
-                    console.error(err);
-                    appendLog(`Error parsing "${file.name}": ${err.message}`, 'error');
-                    showToast(`Failed to read ${file.name}`, 'error');
-                }
-            }
-            renderLoadedPdfList();
-        }
-
-        function selectActivePdf(pdfId) {
-            const pdf = appState.loadedPdfs.find(p => p.id === pdfId);
-            if (!pdf) return;
-            appState.activePdfId = pdf.id;
-
-            document.getElementById('active-pdf-name').textContent = pdf.name;
-            document.getElementById('active-pdf-meta').textContent = `${pdf.pageCount} page(s)`;
-            document.getElementById('fingerprint-hash-badge').textContent = `SIG: ${pdf.signature}`;
-            document.getElementById('fingerprint-summary').textContent =
-                `Cues: [${pdf.signatureMeta.markers.join(', ') || 'General Catalog'}] • Avg lines/page: ${pdf.signatureMeta.avgLinesPerPage}`;
-
-            // Populate page selector
-            const select = document.getElementById('page-preview-select');
-            select.innerHTML = pdf.pages.map((pg, idx) => `<option value="${idx}">Page ${pg.pageNum} (${pg.lines.length} lines)</option>`).join('');
-            select.value = '0';
-            renderPagePreview();
-
-            // Check if a saved rule matches this PDF's format signature
-            checkAndApplyMatchingFormatRule(pdf);
-            renderLoadedPdfList();
-        }
-
-        function renderPagePreview() {
-            const pdf = getActivePdf();
-            const idx = parseInt(document.getElementById('page-preview-select').value || '0', 10);
-            const textarea = document.getElementById('raw-page-preview');
-            if (!pdf || !pdf.pages[idx]) {
-                textarea.value = '';
-                return;
-            }
-            textarea.value = pdf.pages[idx].lines
-                .map(l => (l.isBoldLine ? `[BOLD] ${l.text}` : l.text))
-                .join('\n');
-        }
-
-        function getActivePdf() {
-            return appState.loadedPdfs.find(p => p.id === appState.activePdfId) || null;
-        }
-
-        function clearLoadedPdfs() {
-            appState.loadedPdfs = [];
-            appState.activePdfId = null;
-            document.getElementById('active-pdf-name').textContent = 'No PDF selected yet';
-            document.getElementById('active-pdf-meta').textContent = 'None loaded';
-            document.getElementById('fingerprint-hash-badge').textContent = 'SIG: --';
-            document.getElementById('raw-page-preview').value = '';
-            dismissMatchedBanner();
-            renderLoadedPdfList();
-        }
-
-        function renderLoadedPdfList() {
-            const list = document.getElementById('loaded-pdf-list');
-            document.getElementById('loaded-pdf-count').textContent = appState.loadedPdfs.length;
-            if (appState.loadedPdfs.length === 0) {
-                list.innerHTML = '<p class="text-xs text-slate-400 italic py-2 text-center">No PDFs loaded yet.</p>';
-                return;
-            }
-            list.innerHTML = appState.loadedPdfs.map(p => {
-                const isSelected = p.id === appState.activePdfId;
-                return `
-                <div onclick="selectActivePdf('${p.id}')" class="px-3 py-2 rounded-xl border ${isSelected ? 'border-indigo-500 bg-indigo-50/60' : 'border-slate-200 hover:bg-slate-50'} cursor-pointer flex items-center justify-between gap-2 text-xs transition">
-                    <div class="truncate">
-                        <p class="font-semibold text-slate-800 truncate">${escapeHtml(p.name)}</p>
-                        <p class="text-[11px] text-slate-500">${p.pageCount} pages • ${p.signature}</p>
-                    </div>
-                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">${p.pages.reduce((s, x) => s + x.lines.length, 0)}L</span>
-                </div>`;
-            }).join('');
-        }
-
-        // =========================================================================
-        // 3. FORMAT FINGERPRINTING & AUTO-SAVED RULE MEMORY
-        // =========================================================================
-        function computeFormatSignature(pages, fileName) {
-            const sampleText = pages.slice(0, 3).map(p => p.text).join('\n');
-            const lower = sampleText.toLowerCase();
-            const markers = [];
-
-            if (/\bby\s+[a-z]/i.test(sampleText)) markers.push('by-author');
-            if (/\b97[89][-\d\s]{9,14}\b|\bisbn\b/i.test(sampleText)) markers.push('isbn');
-            if (/\b(hardcover|paperback|board book|binding|format)\b/i.test(sampleText)) markers.push('binding');
-            if (/\b(publisher|press|imprint|publications)\b/i.test(sampleText)) markers.push('publisher');
-            if (/\b\d+(?:\.\d+)?\s*(g|gm|gms|kg|kgs|lbs|lb)\b/i.test(sampleText)) markers.push('weight');
-            if (/\|/.test(sampleText)) markers.push('pipe-delimited');
-            if (pages.some(p => p.lines.some(l => l.isBoldLine))) markers.push('bold-lines');
-
-            const avgLinesPerPage = Math.round(
-                pages.reduce((sum, p) => sum + p.lines.length, 0) / Math.max(pages.length, 1)
-            );
-            const lineBucket = avgLinesPerPage > 90 ? 'dense' : avgLinesPerPage > 35 ? 'medium' : 'sparse';
-
-            // Normalized header/label token set for deterministic fingerprint hash
-            const headerTokens = Array.from(new Set(
-                (lower.match(/\b(title|author|isbn|binding|publisher|weight|catalog|price|edition|imprint|by)\b/g) || [])
-            )).sort();
-
-            const rawSig = `${markers.sort().join('|')}::${lineBucket}::${headerTokens.join(',')}`;
-            let hash = 2166136261;
-            for (let i = 0; i < rawSig.length; i++) {
-                hash ^= rawSig.charCodeAt(i);
-                hash = Math.imul(hash, 16777619);
-            }
-            const signature = 'FMT-' + (hash >>> 0).toString(16).toUpperCase().slice(0, 8);
-
-            return {
-                signature,
-                meta: {
-                    markers,
-                    avgLinesPerPage,
-                    lineBucket,
-                    headerTokens,
-                    fileName
-                }
+          } else if (standaloneBy && currentBook && !currentBook.author) {
+            currentBook.author = standaloneBy[1].trim();
+          } else if (lines[i].hasBold && line.length >= 3 && line.length <= 120 && !isbnFound) {
+            if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
+            currentBook = {
+              sourceInput: `PDF: ${file.name}`,
+              isbn: '',
+              title: line,
+              author: '',
+              binding: '',
+              publisher: '',
+              weight: '',
+              pubDate: '',
+              currency: '',
+              price: '',
+              salesRank: '',
+              site: 'PDF Local'
             };
-        }
-
-        function loadSavedRulesFromStorage() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEYS.FORMAT_RULES);
-                const parsed = raw ? JSON.parse(raw) : [];
-                appState.savedFormatRules = Array.isArray(parsed) ? parsed : [];
-            } catch {
-                appState.savedFormatRules = [];
-            }
-        }
-
-        function persistSavedRulesToStorage() {
-            localStorage.setItem(STORAGE_KEYS.FORMAT_RULES, JSON.stringify(appState.savedFormatRules));
-            updateSavedFormatsBadge();
-        }
-
-        function updateSavedFormatsBadge() {
-            document.getElementById('saved-formats-badge').textContent = appState.savedFormatRules.length;
-        }
-
-        function saveOrUpdateFormatRule(pdf, instruction, compiledRule, customName) {
-            const sig = pdf ? pdf.signature : 'FMT-MANUAL';
-            const sigMeta = pdf ? pdf.signatureMeta : { markers: ['manual'], avgLinesPerPage: 0 };
-            const nameInput = (customName || document.getElementById('format-profile-name').value || '').trim();
-            const formatName = nameInput || `${sig} (${compiledRule.titleStrategy} + ${compiledRule.authorStrategy})`;
-
-            const existingIdx = appState.savedFormatRules.findIndex(r => r.signature === sig || r.name.toLowerCase() === formatName.toLowerCase());
-            const entry = {
-                id: existingIdx >= 0 ? appState.savedFormatRules[existingIdx].id : ('rule_' + Date.now()),
-                name: formatName,
-                signature: sig,
-                signatureMeta: sigMeta,
-                instruction,
-                compiledRule,
-                updatedAt: new Date().toLocaleString()
-            };
-
-            if (existingIdx >= 0) {
-                appState.savedFormatRules[existingIdx] = entry;
-            } else {
-                appState.savedFormatRules.unshift(entry);
-            }
-
-            document.getElementById('format-profile-name').value = formatName;
-            persistSavedRulesToStorage();
-            return entry;
-        }
-
-        function checkAndApplyMatchingFormatRule(pdf) {
-            if (!pdf) return;
-            // Exact signature match first, then marker overlap match
-            let matched = appState.savedFormatRules.find(r => r.signature === pdf.signature);
-            if (!matched && pdf.signatureMeta?.markers?.length) {
-                matched = appState.savedFormatRules.find(r => {
-                    const savedMarkers = r.signatureMeta?.markers || [];
-                    const overlap = savedMarkers.filter(m => pdf.signatureMeta.markers.includes(m));
-                    return overlap.length >= 2 && r.signatureMeta?.lineBucket === pdf.signatureMeta.lineBucket;
-                });
-            }
-
-            if (matched) {
-                appState.matchedRuleId = matched.id;
-                document.getElementById('nl-instruction-input').value = matched.instruction;
-                document.getElementById('format-profile-name').value = matched.name;
-                appState.compiledRule = matched.compiledRule;
-                renderCompiledRuleDisplay(matched.compiledRule, 'Saved Format Memory');
-
-                document.getElementById('matched-format-title').textContent = `Matched Saved Format: "${matched.name}" (${matched.signature})`;
-                document.getElementById('matched-format-desc').textContent = `Loaded saved instruction: "${matched.instruction}"`;
-                document.getElementById('matched-format-banner').classList.remove('hidden');
-                appendLog(`Auto-matched saved format rule "${matched.name}" for ${pdf.name}.`, 'success');
-            } else {
-                dismissMatchedBanner();
-            }
-        }
-
-        function dismissMatchedBanner() {
-            appState.matchedRuleId = null;
-            document.getElementById('matched-format-banner').classList.add('hidden');
-        }
-
-        // =========================================================================
-        // 4. NATURAL LANGUAGE RULE COMPILER (ENGLISH + HINGLISH + OPTIONAL GEMINI)
-        // =========================================================================
-        function applyPresetInstruction(presetKey) {
-            const textarea = document.getElementById('nl-instruction-input');
-            const nameInput = document.getElementById('format-profile-name');
-            if (presetKey === 'bold_by_skip_desc') {
-                textarea.value = "Har page pe 30-40 books hain; book ka naam bold ya entry ke shuru mein hota hai, author 'by' ke baad aata hai, aur uske baad book ke bare mein thoda description likha hai jise ignore karna hai; sirf title aur author (aur mil sake to isbn, binding, publisher, weight) nikalna hai.";
-                if (!nameInput.value) nameInput.value = "Catalog Format A (Bold Title + 'by' Author)";
-            } else if (presetKey === 'labeled_catalog') {
-                textarea.value = "Extract Title, Author, ISBN, Binding, Publisher, and Weight from labeled lines like Title:, Author:, ISBN:, Binding:, Publisher:, Weight:. Ignore promotional notes and headers.";
-                if (!nameInput.value) nameInput.value = "Labeled Book Sheet";
-            } else if (presetKey === 'pipe_table') {
-                textarea.value = "Each line or row has book details separated by pipes (|) or columns. Extract Title, Author, ISBN, Binding, Publisher, and Weight; ignore summary notes.";
-                if (!nameInput.value) nameInput.value = "Tabular / Pipe Catalog";
-            }
-        }
-
-        function compileNaturalLanguageRuleLocally(instruction) {
-            const text = (instruction || '').trim();
-            const lower = text.toLowerCase();
-
-            // Detect author delimiter / cue (e.g., "author 'by' ke baad", "after by", "by:")
-            let authorPrefix = 'by';
-            const quoteByMatch = text.match(/(?:author|writer|lekhak)[^a-zA-Z0-9]{1,25}['"“]([^'"”]{1,25})['"”]/i);
-            const afterByMatch = lower.match(/\b(?:after|baad(?:\s+mein)?)\s+([a-z:.-]{1,15})\b/);
-            if (quoteByMatch && quoteByMatch[1]) {
-                authorPrefix = quoteByMatch[1].trim();
-            } else if (afterByMatch && afterByMatch[1] && !['aata', 'hai', 'hoga', 'line', 'entry'].includes(afterByMatch[1])) {
-                authorPrefix = afterByMatch[1].trim();
-            }
-
-            // Detect title cues
-            const titleBoldFirst = /\bbold\b|shuru mein|entry ke shuru|first line|pehli line|naam/i.test(lower);
-
-            // Detect whether description / synopsis after entry should be ignored
-            const ignoreDescription = /\b(description|desc|synopsis|summary|about the book|bare mein|ke bare|ignore|skip|chhod|mat lo|nahi chahiye)\b/i.test(lower);
-
-            // Detect target fields requested
-            const requestedFields = ['title', 'author'];
-            if (/\bisbn\b/i.test(lower)) requestedFields.push('isbn');
-            if (/\b(binding|format|hardcover|paperback)\b/i.test(lower)) requestedFields.push('binding');
-            if (/\b(publisher|pub|imprint|prakashak)\b/i.test(lower)) requestedFields.push('publisher');
-            if (/\b(weight|wt|grams|kg)\b/i.test(lower)) requestedFields.push('weight');
-
-            // Detect pipe/delimited row mode
-            const delimiterMode = /\b(pipe|\||column|table|tabular|csv)\b/i.test(lower) ? 'pipe_or_column' : 'block_or_line';
-
-            return {
-                version: '1.0',
-                titleStrategy: titleBoldFirst ? 'bold_or_first_line' : 'first_non_label_line',
-                authorStrategy: 'after_prefix',
-                authorPrefix,
-                ignoreDescriptionAfterEntry: ignoreDescription,
-                delimiterMode,
-                targetFields: requestedFields,
-                rawInstruction: text
-            };
-        }
-
-        async function compileRuleWithOptionalGemini(instruction, sampleText) {
-            const localRule = compileNaturalLanguageRuleLocally(instruction);
-            const apiKey = (document.getElementById('gemini-key-input').value || '').trim();
-
-            if (!apiKey) {
-                return { rule: localRule, engine: 'Local NL Compiler' };
-            }
-
-            try {
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
-                const payload = {
-                    contents: [{
-                        parts: [{
-                            text: `Convert this user instruction into a JSON extraction rule object.\nInstruction: ${instruction}\nSample PDF text:\n${(sampleText || '').slice(0, 2000)}`
-                        }]
-                    }],
-                    systemInstruction: {
-                        parts: [{
-                            text: 'Return strictly valid JSON with keys: version, titleStrategy, authorStrategy, authorPrefix, ignoreDescriptionAfterEntry (boolean), delimiterMode, targetFields (string array), rawInstruction.'
-                        }]
-                    },
-                    generationConfig: {
-                        responseMimeType: 'application/json',
-                        responseSchema: {
-                            type: 'OBJECT',
-                            properties: {
-                                version: { type: 'STRING' },
-                                titleStrategy: { type: 'STRING' },
-                                authorStrategy: { type: 'STRING' },
-                                authorPrefix: { type: 'STRING' },
-                                ignoreDescriptionAfterEntry: { type: 'BOOLEAN' },
-                                delimiterMode: { type: 'STRING' },
-                                targetFields: { type: 'ARRAY', items: { type: 'STRING' } },
-                                rawInstruction: { type: 'STRING' }
-                            },
-                            required: ['titleStrategy', 'authorStrategy', 'authorPrefix', 'ignoreDescriptionAfterEntry', 'targetFields']
-                        }
-                    }
-                };
-
-                const res = await fetchWithBackoff(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!rawJson) throw new Error('Empty Gemini response');
-                const aiRule = JSON.parse(rawJson);
-                return {
-                    rule: { ...localRule, ...aiRule, rawInstruction: instruction },
-                    engine: 'Gemini AI Compiler'
-                };
-            } catch (err) {
-                appendLog(`Gemini rule synthesis fallback to local compiler (${err.message}).`, 'warning');
-                return { rule: localRule, engine: 'Local NL Compiler (Fallback)' };
-            }
-        }
-
-        function renderCompiledRuleDisplay(rule, engineLabel) {
-            document.getElementById('compiled-engine-badge').textContent = engineLabel || 'Local Compiler';
-            document.getElementById('compiled-rule-display').textContent = JSON.stringify(rule, null, 2);
-        }
-
-        async function compileOnlyPreview() {
-            const instruction = document.getElementById('nl-instruction-input').value.trim();
-            if (!instruction) {
-                showToast('Please write an instruction first.', 'warning');
-                return;
-            }
-            const pdf = getActivePdf();
-            const sample = pdf?.pages?.[0]?.text || '';
-            const { rule, engine } = await compileRuleWithOptionalGemini(instruction, sample);
-            appState.compiledRule = rule;
-            renderCompiledRuleDisplay(rule, engine);
-            if (pdf) {
-                saveOrUpdateFormatRule(pdf, instruction, rule);
-                appendLog(`Compiled & saved rule for format ${pdf.signature}.`, 'success');
-            } else {
-                appendLog(`Compiled rule from instruction.`, 'success');
-            }
-        }
-
-        // =========================================================================
-        // 5. BATCHED EXTRACTION ENGINE (HANDLES 10+ PAGES & 300-400+ BOOKS)
-        // =========================================================================
-        async function runExtractionPipeline(forceUseSaved = false) {
-            if (appState.isRunning) {
-                showToast('Extraction is already running...', 'info');
-                return;
-            }
-
-            let pdf = getActivePdf();
-            if (!pdf) {
-                if (appState.loadedPdfs.length > 0) {
-                    selectActivePdf(appState.loadedPdfs[0].id);
-                    pdf = getActivePdf();
-                } else {
-                    showToast('Please upload a PDF or click "Load 10-Page Sample" first.', 'warning');
-                    appendLog('Run aborted: No PDF loaded.', 'warning');
-                    return;
-                }
-            }
-
-            const totalTextLen = pdf.pages.reduce((acc, p) => acc + p.text.length, 0);
-            if (totalTextLen < 15) {
-                showToast('This PDF has no extractable text (possibly scanned/image-only).', 'error');
-                appendLog(`Extraction stopped: "${pdf.name}" has no selectable text layer.`, 'error');
-                return;
-            }
-
-            let instruction = document.getElementById('nl-instruction-input').value.trim();
-            if (!instruction) {
-                applyPresetInstruction('bold_by_skip_desc');
-                instruction = document.getElementById('nl-instruction-input').value.trim();
-            }
-
-            appState.isRunning = true;
-            const runBtn = document.getElementById('run-extract-btn');
-            runBtn.disabled = true;
-            runBtn.classList.add('opacity-70');
-
-            const progressWrap = document.getElementById('progress-container');
-            const progressLabel = document.getElementById('progress-label');
-            const progressPercent = document.getElementById('progress-percent');
-            const progressFill = document.getElementById('progress-bar-fill');
-            progressWrap.classList.remove('hidden');
-
-            try {
-                // Step A: Compile rule & auto-save to PDF format signature memory
-                let ruleToUse = forceUseSaved && appState.compiledRule ? appState.compiledRule : null;
-                let engineUsed = 'Saved Format Rule';
-
-                if (!ruleToUse) {
-                    appendLog(`Compiling instruction for "${pdf.name}" (${pdf.signature})...`, 'info');
-                    const compiled = await compileRuleWithOptionalGemini(instruction, pdf.pages[0]?.text || '');
-                    ruleToUse = compiled.rule;
-                    engineUsed = compiled.engine;
-                    appState.compiledRule = ruleToUse;
-                    renderCompiledRuleDisplay(ruleToUse, engineUsed);
-                }
-
-                const savedEntry = saveOrUpdateFormatRule(pdf, instruction, ruleToUse);
-                appendLog(`Saved rule under format "${savedEntry.name}" [${pdf.signature}].`, 'info');
-
-                // Step B: Process pages in batches so large catalogs (10+ pages, 300-400+ books) never truncate
-                const batchSize = Math.max(1, parseInt(document.getElementById('batch-size-select').value || '1', 10));
-                const apiKey = (document.getElementById('gemini-key-input').value || '').trim();
-                const dedupeEnabled = document.getElementById('dedupe-checkbox').checked;
-
-                const batches = [];
-                for (let i = 0; i < pdf.pages.length; i += batchSize) {
-                    batches.push(pdf.pages.slice(i, i + batchSize));
-                }
-
-                let newlyExtracted = [];
-
-                for (let bIdx = 0; bIdx < batches.length; bIdx++) {
-                    const batchPages = batches[bIdx];
-                    const pageNums = batchPages.map(p => p.pageNum);
-                    const pct = Math.round(((bIdx) / batches.length) * 100);
-                    progressLabel.textContent = `Batch ${bIdx + 1}/${batches.length} (Page ${pageNums.join(', ')})...`;
-                    progressPercent.textContent = `${pct}%`;
-                    progressFill.style.width = `${pct}%`;
-
-                    let batchBooks = [];
-
-                    // Use Gemini per batch if key is provided, otherwise deterministic rule engine
-                    if (apiKey) {
-                        try {
-                            batchBooks = await extractBatchWithGemini(batchPages, ruleToUse, apiKey);
-                        } catch (gemErr) {
-                            appendLog(`Batch (Page ${pageNums.join(',')}): Gemini fallback to rule engine (${gemErr.message}).`, 'warning');
-                            batchBooks = extractBatchWithCompiledRule(batchPages, ruleToUse);
-                        }
-                    } else {
-                        batchBooks = extractBatchWithCompiledRule(batchPages, ruleToUse);
-                    }
-
-                    for (const bk of batchBooks) {
-                        newlyExtracted.push({
-                            id: 'row_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-                            page: bk.page || pageNums[0],
-                            title: (bk.title || '').trim(),
-                            author: (bk.author || '').trim(),
-                            isbn: cleanIsbn(bk.isbn || ''),
-                            binding: normalizeBinding(bk.binding || ''),
-                            publisher: (bk.publisher || '').trim(),
-                            weight: (bk.weight || '').trim(),
-                            sourcePdf: pdf.name
-                        });
-                    }
-
-                    // Yield to UI thread so large PDFs stay responsive
-                    await new Promise(r => setTimeout(r, 15));
-                }
-
-                progressFill.style.width = '100%';
-                progressPercent.textContent = '100%';
-                progressLabel.textContent = `Completed ${batches.length} batch(es).`;
-
-                // Filter empty rows and optionally deduplicate
-                newlyExtracted = newlyExtracted.filter(r => r.title || r.author || r.isbn);
-
-                if (dedupeEnabled) {
-                    const seen = new Set(
-                        appState.extractedRows.map(r => `${r.isbn || r.title.toLowerCase()}::${r.author.toLowerCase()}`)
-                    );
-                    const beforeCount = newlyExtracted.length;
-                    newlyExtracted = newlyExtracted.filter(r => {
-                        const key = `${r.isbn || r.title.toLowerCase()}::${r.author.toLowerCase()}`;
-                        if (!key || key === '::') return false;
-                        if (seen.has(key)) return false;
-                        seen.add(key);
-                        return true;
-                    });
-                    const skipped = beforeCount - newlyExtracted.length;
-                    if (skipped > 0) appendLog(`Deduplicated ${skipped} duplicate entry/entries.`, 'info');
-                }
-
-                appState.extractedRows = appState.extractedRows.concat(newlyExtracted);
-                renderExtractedTable();
-
-                if (newlyExtracted.length === 0) {
-                    appendLog(`0 books matched on "${pdf.name}". Try refining your instruction or inspecting the Extracted PDF Text Preview.`, 'warning');
-                    showToast('0 books matched. Check the Execution Log & Text Preview to tune your rule.', 'warning');
-                } else {
-                    appendLog(`Extracted ${newlyExtracted.length} book(s) from "${pdf.name}" across ${pdf.pageCount} page(s). Total rows: ${appState.extractedRows.length}.`, 'success');
-                    showToast(`Extracted ${newlyExtracted.length} books! Ready to review or export Excel.`, 'success');
-                }
-            } finally {
-                appState.isRunning = false;
-                runBtn.disabled = false;
-                runBtn.classList.remove('opacity-70');
-            }
-        }
-
-        // Deterministic Rule-Based Extractor for Catalogs, "Bold Title + 'by' Author + Skip Description", etc.
-        function extractBatchWithCompiledRule(batchPages, rule) {
-            const results = [];
-            const prefix = (rule?.authorPrefix || 'by').trim();
-            const escapedPrefix = escapeRegex(prefix);
-            const authorInlineRegex = new RegExp(`^(.*?)\\s+(?:${escapedPrefix})\\s+(.+)$`, 'i');
-            const authorOnlyRegex = new RegExp(`^(?:${escapedPrefix})\\s+(.+)$`, 'i');
-            const isbnRegex = /\b(?:ISBN(?:-1[03])?:?\s*)?((?:97[89][- ]?)?\d{9}[\dXx]|\d{3}[- ]\d{1,5}[- ]\d{1,7}[- ]\d{1,7}[- ][\dXx])\b/i;
-            const weightRegex = /\b(\d+(?:\.\d+)?)\s*(g|gm|gms|grams|kg|kgs|lbs|lb|oz)\b/i;
-            const bindingRegex = /\b(Hardcover|Hardback|HB|Paperback|PB|Trade Paperback|Softcover|Board Book|Spiral|Mass Market)\b/i;
-            const publisherLineRegex = /\b(Press|Books|Publishing|Publishers|Publications|HarperCollins|Penguin|Random House|Scholastic|Oxford|Cambridge|Wiley|Pearson|Macmillan|Hachette|Simon\s*&\s*Schuster|Jaico|Arihant|Rupa)\b/i;
-
-            for (const pageObj of batchPages) {
-                const lines = pageObj.lines || [];
-                let currentBook = null;
-                let inDescription = false;
-
-                const flushBook = () => {
-                    if (currentBook && (currentBook.title || currentBook.author || currentBook.isbn)) {
-                        currentBook.title = cleanTitleString(currentBook.title);
-                        currentBook.author = cleanAuthorString(currentBook.author);
-                        results.push(currentBook);
-                    }
-                    currentBook = null;
-                    inDescription = false;
-                };
-
-                for (let i = 0; i < lines.length; i++) {
-                    const lineObj = lines[i];
-                    const line = lineObj.text.trim();
-                    if (!line) continue;
-
-                    // Skip obvious page headers/footers like "Page 1 of 10"
-                    if (/^(page\s+\d+(\s+of\s+\d+)?|catalog\s+\d{4})$/i.test(line)) {
-                        continue;
-                    }
-
-                    // Case 1: Single line contains both Title and "<prefix> Author" (e.g., "The Silent Ocean by Elena Vance")
-                    const inlineMatch = line.match(authorInlineRegex);
-                    const authorOnlyMatch = line.match(authorOnlyRegex);
-                    const hasIsbn = line.match(isbnRegex);
-
-                    // Determine if this line starts a new book entry:
-                    // - Line is bold (when bold strategy is enabled) and we are already in description or have an author/ISBN
-                    // - OR line contains an ISBN and currentBook already has an ISBN
-                    // - OR line has inline "Title by Author" and currentBook already has an author
-                    const startsNewEntry =
-                        (currentBook && rule.titleStrategy === 'bold_or_first_line' && lineObj.isBoldLine && (currentBook.author || inDescription)) ||
-                        (currentBook && hasIsbn && currentBook.isbn && !line.includes(currentBook.isbn)) ||
-                        (currentBook && inlineMatch && currentBook.author);
-
-                    if (startsNewEntry) {
-                        flushBook();
-                    }
-
-                    if (!currentBook) {
-                        currentBook = {
-                            page: pageObj.pageNum,
-                            title: '',
-                            author: '',
-                            isbn: '',
-                            binding: '',
-                            publisher: '',
-                            weight: ''
-                        };
-                    }
-
-                    // Extract metadata if present on this line
-                    if (hasIsbn && !currentBook.isbn) {
-                        currentBook.isbn = cleanIsbn(hasIsbn[1]);
-                    }
-                    const wtMatch = line.match(weightRegex);
-                    if (wtMatch && !currentBook.weight) {
-                        currentBook.weight = `${wtMatch[1]} ${wtMatch[2]}`;
-                    }
-                    const bindMatch = line.match(bindingRegex);
-                    if (bindMatch && !currentBook.binding) {
-                        currentBook.binding = normalizeBinding(bindMatch[1]);
-                    }
-                    if (!currentBook.publisher && /^(?:publisher|pub|imprint)[:\-]\s*(.+)$/i.test(line)) {
-                        currentBook.publisher = line.replace(/^(?:publisher|pub|imprint)[:\-]\s*/i, '').trim();
-                    } else if (!currentBook.publisher && publisherLineRegex.test(line) && line.length < 70 && !inlineMatch) {
-                        currentBook.publisher = line.trim();
-                    }
-
-                    // Handle labeled fields explicitly if present
-                    if (/^title\s*[:\-]\s*(.+)$/i.test(line)) {
-                        currentBook.title = line.replace(/^title\s*[:\-]\s*/i, '').trim();
-                        continue;
-                    }
-                    if (/^author\s*[:\-]\s*(.+)$/i.test(line)) {
-                        currentBook.author = line.replace(/^author\s*[:\-]\s*/i, '').trim();
-                        if (rule.ignoreDescriptionAfterEntry) inDescription = true;
-                        continue;
-                    }
-
-                    // Handle inline "Title <prefix> Author"
-                    if (inlineMatch) {
-                        const possibleTitle = inlineMatch[1].trim();
-                        const possibleAuthor = inlineMatch[2].trim();
-                        if (!currentBook.title && possibleTitle) currentBook.title = possibleTitle;
-                        if (!currentBook.author && possibleAuthor) currentBook.author = possibleAuthor;
-                        if (rule.ignoreDescriptionAfterEntry) inDescription = true;
-                        continue;
-                    }
-
-                    // Handle "<prefix> Author" line (e.g., "by Vikram Seth")
-                    if (authorOnlyMatch) {
-                        if (!currentBook.author) {
-                            currentBook.author = authorOnlyMatch[1].trim();
-                        }
-                        if (rule.ignoreDescriptionAfterEntry) inDescription = true;
-                        continue;
-                    }
-
-                    // If we are past the author/metadata in description mode, ignore narrative description lines
-                    if (inDescription && rule.ignoreDescriptionAfterEntry) {
-                        // Still allow ISBN / Weight / Binding / Publisher on short metadata lines, otherwise skip description
-                        const isShortMeta = line.length < 65 && (hasIsbn || wtMatch || bindMatch || publisherLineRegex.test(line));
-                        if (!isShortMeta) {
-                            continue;
-                        }
-                    }
-
-                    // Otherwise, if title is not yet set and line isn't purely an ISBN/weight, capture as title
-                    if (!currentBook.title && !/^(?:isbn|weight|wt|binding|publisher|pub)\b/i.test(line)) {
-                        // If pipe-delimited row, take first segment as title and second if "by" is inside
-                        if (line.includes('|')) {
-                            const parts = line.split('|').map(s => s.trim()).filter(Boolean);
-                            currentBook.title = parts[0] || '';
-                            if (parts[1] && !currentBook.author) {
-                                currentBook.author = parts[1].replace(new RegExp(`^(?:${escapedPrefix})\\s+`, 'i'), '');
-                            }
-                            if (rule.ignoreDescriptionAfterEntry) inDescription = true;
-                        } else {
-                            currentBook.title = line;
-                        }
-                    }
-                }
-
-                flushBook();
-            }
-
-            return results;
-        }
-
-        // Gemini Batch Extractor (Used when user supplies an API key)
-        async function extractBatchWithGemini(batchPages, rule, apiKey) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const batchPayloadText = batchPages.map(p => `=== PAGE ${p.pageNum} ===\n${p.text}`).join('\n\n');
-
-            const payload = {
-                contents: [{
-                    parts: [{
-                        text: `Follow this extraction rule strictly:\n${JSON.stringify(rule)}\n\nExtract all books from these pages:\n${batchPayloadText}`
-                    }]
-                }],
-                systemInstruction: {
-                    parts: [{
-                        text: 'You are a precise bibliographic book catalog parser. Extract every book entry on each page according to the user instruction. Ignore book descriptions/blurbs when requested. Return a JSON array of objects with page (number), title, author, isbn, binding, publisher, weight.'
-                    }]
-                },
-                generationConfig: {
-                    responseMimeType: 'application/json',
-                    responseSchema: {
-                        type: 'ARRAY',
-                        items: {
-                            type: 'OBJECT',
-                            properties: {
-                                page: { type: 'INTEGER' },
-                                title: { type: 'STRING' },
-                                author: { type: 'STRING' },
-                                isbn: { type: 'STRING' },
-                                binding: { type: 'STRING' },
-                                publisher: { type: 'STRING' },
-                                weight: { type: 'STRING' }
-                            },
-                            required: ['page', 'title']
-                        }
-                    }
-                }
-            };
-
-            const res = await fetchWithBackoff(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const json = await res.json();
-            const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (!text) throw new Error('Empty AI batch output');
-            const parsed = JSON.parse(text);
-            return Array.isArray(parsed) ? parsed : [];
-        }
-
-        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
-            for (let attempt = 0; attempt < retries; attempt++) {
-                const res = await fetch(url, options);
-                if (res.status !== 429 && res.status < 500) return res;
-                if (attempt < retries - 1) {
-                    await new Promise(r => setTimeout(r, delay * Math.pow(2, attempt)));
-                }
-            }
-            return fetch(url, options);
-        }
-
-        function cleanTitleString(t) {
-            return (t || '')
-                .replace(/^(?:\d+[\.\)]\s*|[-•*]\s*)/, '')
-                .replace(/\s+/g, ' ')
-                .trim();
-        }
-
-        function cleanAuthorString(a) {
-            return (a || '')
-                .replace(/^(?:author|by)\s*[:\-]?\s*/i, '')
-                .replace(/[;,|]+$/, '')
-                .replace(/\s+/g, ' ')
-                .trim();
-        }
-
-        function cleanIsbn(val) {
-            return (val || '').replace(/[^0-9Xx]/g, '').toUpperCase();
-        }
-
-        function normalizeBinding(val) {
-            const s = (val || '').trim().toLowerCase();
-            if (!s) return '';
-            if (s === 'hb' || s.includes('hard')) return 'Hardcover';
-            if (s === 'pb' || s.includes('paper') || s.includes('soft')) return 'Paperback';
-            if (s.includes('board')) return 'Board Book';
-            if (s.includes('spiral')) return 'Spiral';
-            return val.trim();
-        }
-
-        // =========================================================================
-        // 6. EXTRACTED ROWS TABLE & EXCEL (.XLSX) EXPORT
-        // =========================================================================
-        function renderExtractedTable() {
-            const tbody = document.getElementById('extracted-rows-tbody');
-            const filter = (document.getElementById('table-filter-input').value || '').toLowerCase().trim();
-            document.getElementById('extracted-rows-count').textContent = appState.extractedRows.length;
-
-            const rows = appState.extractedRows.filter(r => {
-                if (!filter) return true;
-                return [r.title, r.author, r.isbn, r.binding, r.publisher, r.weight, String(r.page)]
-                    .some(v => (v || '').toLowerCase().includes(filter));
-            });
-
-            if (rows.length === 0) {
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="9" class="py-12 text-center text-slate-400">
-                            ${appState.extractedRows.length === 0
-                                ? 'No extracted books yet. Upload a PDF (or click <strong>"Load 10-Page Sample"</strong>) and click <strong>"Run Rule & Extract Books"</strong>.'
-                                : 'No rows match your search filter.'}
-                        </td>
-                    </tr>`;
-                return;
-            }
-
-            tbody.innerHTML = rows.map((r, idx) => `
-                <tr class="hover:bg-slate-50/90 transition">
-                    <td class="py-2 px-2.5 text-center font-mono text-xs text-slate-400">${idx + 1}</td>
-                    <td class="py-2 px-2.5 text-center font-mono text-xs text-slate-600">${escapeHtml(String(r.page || ''))}</td>
-                    <td class="py-2 px-3">
-                        <input type="text" value="${escapeHtml(r.title)}" onchange="updateRowField('${r.id}', 'title', this.value)"
-                            class="w-full bg-transparent focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none font-medium text-slate-900">
-                    </td>
-                    <td class="py-2 px-3">
-                        <input type="text" value="${escapeHtml(r.author)}" onchange="updateRowField('${r.id}', 'author', this.value)"
-                            class="w-full bg-transparent focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none text-slate-700">
-                    </td>
-                    <td class="py-2 px-3">
-                        <input type="text" value="${escapeHtml(r.isbn)}" onchange="updateRowField('${r.id}', 'isbn', this.value)"
-                            class="w-full font-mono text-xs bg-transparent focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none text-slate-700">
-                    </td>
-                    <td class="py-2 px-3">
-                        <input type="text" value="${escapeHtml(r.binding)}" onchange="updateRowField('${r.id}', 'binding', this.value)"
-                            class="w-full text-xs bg-transparent focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none text-slate-700">
-                    </td>
-                    <td class="py-2 px-3">
-                        <input type="text" value="${escapeHtml(r.publisher)}" onchange="updateRowField('${r.id}', 'publisher', this.value)"
-                            class="w-full text-xs bg-transparent focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none text-slate-700">
-                    </td>
-                    <td class="py-2 px-3">
-                        <input type="text" value="${escapeHtml(r.weight)}" onchange="updateRowField('${r.id}', 'weight', this.value)"
-                            class="w-full font-mono text-xs bg-transparent focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none text-slate-700">
-                    </td>
-                    <td class="py-2 px-2.5 text-center">
-                        <button type="button" onclick="deleteRow('${r.id}')" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg transition" title="Delete Row">
-                            <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        </button>
-                    </td>
-                </tr>
-            `).join('');
-            lucide.createIcons();
-        }
-
-        function updateRowField(id, field, value) {
-            const row = appState.extractedRows.find(r => r.id === id);
-            if (!row) return;
-            row[field] = field === 'isbn' ? cleanIsbn(value) : value.trim();
-        }
-
-        function deleteRow(id) {
-            appState.extractedRows = appState.extractedRows.filter(r => r.id !== id);
-            renderExtractedTable();
-        }
-
-        function addManualBookRow() {
-            const pdf = getActivePdf();
-            appState.extractedRows.unshift({
-                id: 'row_' + Date.now(),
-                page: 1,
+          } else if (isbnFound) {
+            if (!currentBook) {
+              currentBook = {
+                sourceInput: `PDF: ${file.name}`,
+                isbn: isbnFound,
                 title: '',
                 author: '',
-                isbn: '',
                 binding: '',
                 publisher: '',
                 weight: '',
-                sourcePdf: pdf ? pdf.name : 'Manual'
-            });
-            renderExtractedTable();
-        }
-
-        function clearExtractedRows() {
-            appState.extractedRows = [];
-            renderExtractedTable();
-            showToast('Cleared extracted rows.', 'info');
-        }
-
-        function exportToExcel() {
-            if (appState.extractedRows.length === 0) {
-                showToast('No extracted rows to export to Excel.', 'warning');
-                return;
+                pubDate: '',
+                currency: '',
+                price: '',
+                salesRank: '',
+                site: 'PDF Local'
+              };
+            } else if (!currentBook.isbn) {
+              currentBook.isbn = isbnFound;
             }
+          } else if (!cfg.ignoreDescription && currentBook && !currentBook.author && line.length < 60 && /^[A-Z][a-z]+\s+[A-Z][a-z]+/.test(line)) {
+            currentBook.author = line;
+          }
+        }
+        if (currentBook && (currentBook.title || currentBook.isbn)) {
+          extracted.push(currentBook);
+        }
+      }
 
-            const booksSheetData = appState.extractedRows.map((r, idx) => ({
-                'S.No': idx + 1,
-                'Page': r.page || '',
-                'Title': r.title || '',
-                'Author': r.author || '',
-                'ISBN': r.isbn || '',
-                'Binding': r.binding || '',
-                'Publisher': r.publisher || '',
-                'Weight': r.weight || '',
-                'Source PDF': r.sourcePdf || ''
-            }));
+      log(`Extracted ${extracted.length} candidate entries from "${file.name}".`, 'ok');
+      return extracted;
+    }
 
-            const rulesSheetData = appState.savedFormatRules.map(rule => ({
-                'Format Name': rule.name,
-                'Format Signature': rule.signature,
-                'Instruction': rule.instruction,
-                'Author Prefix': rule.compiledRule?.authorPrefix || 'by',
-                'Ignore Description': rule.compiledRule?.ignoreDescriptionAfterEntry ? 'Yes' : 'No',
-                'Updated At': rule.updatedAt
-            }));
+    async function extractPdfsOnly() {
+      const files = Array.from(document.getElementById('pdfFiles').files || []);
+      if (!files.length) return alert('Please select at least one PDF file.');
+      const instruction = document.getElementById('nlRuleInput').value.trim();
 
-            const wb = XLSX.utils.book_new();
-            const wsBooks = XLSX.utils.json_to_sheet(booksSheetData);
-            wsBooks['!cols'] = [
-                { wch: 7 }, { wch: 8 }, { wch: 42 }, { wch: 26 },
-                { wch: 18 }, { wch: 15 }, { wch: 26 }, { wch: 14 }, { wch: 28 }
-            ];
-            XLSX.utils.book_append_sheet(wb, wsBooks, 'Extracted Books');
+      for (const file of files) {
+        const rows = await extractBooksFromPdfFile(file, instruction);
+        appendUniqueRecords(rows);
+      }
+    }
 
-            if (rulesSheetData.length > 0) {
-                const wsRules = XLSX.utils.json_to_sheet(rulesSheetData);
-                wsRules['!cols'] = [
-                    { wch: 28 }, { wch: 16 }, { wch: 50 }, { wch: 14 }, { wch: 18 }, { wch: 22 }
-                ];
-                XLSX.utils.book_append_sheet(wb, wsRules, 'Saved Format Rules');
+    function parseIsbns() {
+      const raw = document.getElementById('isbnList').value || '';
+      const tokens = raw.split(/[\s,;
+]+/).map(s => s.replace(/[^0-9Xx]/g, '').toUpperCase()).filter(s => s.length === 10 || s.length === 13);
+      return Array.from(new Set(tokens));
+    }
+
+    function parseLinks() {
+      const raw = document.getElementById('linkList').value || '';
+      return raw.split(/
++/).map(s => s.trim()).filter(s => s.startsWith('http://') || s.startsWith('https://'));
+    }
+
+    document.getElementById('isbnList').addEventListener('input', () => {
+      document.getElementById('isbnCountBadge').textContent = `${parseIsbns().length} ISBNs`;
+    });
+    document.getElementById('linkList').addEventListener('input', () => {
+      document.getElementById('linkCountBadge').textContent = `${parseLinks().length} Links`;
+    });
+
+    async function callHelperEndpoint(endpoint, payload) {
+      const base = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
+      const settings = getHelperSettings();
+      const body = { ...payload, ...settings };
+      const res = await fetch(`${base}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || `HTTP ${res.status}`);
+      }
+      return res.json();
+    }
+
+    async function runIsbnQueue() {
+      const isbns = parseIsbns();
+      if (!isbns.length) return alert('Paste at least one valid 10 or 13 digit ISBN.');
+      const domain = document.getElementById('amazonDomain').value;
+      if (!(await checkServer())) return alert('Local Python Helper is offline. Run `python server.py` first.');
+
+      log(`Starting exact ISBN lookup for ${isbns.length} ISBNs on ${domain} (auto-saving checkpoint)...`, 'warn');
+      try {
+        const data = await callHelperEndpoint('/api/process-isbns', { isbns, domain, resume: false });
+        const added = appendUniqueRecords(data.results || []);
+        await checkServer();
+        log(`Completed ISBN queue: ${added} new rows added (${(data.results || []).length} total returned).`, 'ok');
+      } catch (e) {
+        log(`ISBN Queue Error: ${e.message}`, 'err');
+      }
+    }
+
+    async function runLinkQueue() {
+      const links = parseLinks();
+      if (!links.length) return alert('Paste at least one URL.');
+      const domain = document.getElementById('amazonDomain').value;
+      if (!(await checkServer())) return alert('Local Python Helper is offline. Run `python server.py` first.');
+
+      log(`Starting link harvester for ${links.length} link(s) on ${domain} (auto-saving checkpoint)...`, 'warn');
+      try {
+        const data = await callHelperEndpoint('/api/process-links', { links, domain, resume: false });
+        const added = appendUniqueRecords(data.results || []);
+        await checkServer();
+        log(`Completed Link queue: ${added} new binding rows added.`, 'ok');
+      } catch (e) {
+        log(`Link Queue Error: ${e.message}`, 'err');
+      }
+    }
+
+    async function runUnifiedPipeline(isResume = false) {
+      let files = Array.from(document.getElementById('pdfFiles').files || []);
+      let isbns = parseIsbns();
+      let links = parseLinks();
+      let domain = document.getElementById('amazonDomain').value;
+      let enrichPdf = document.getElementById('enrichPdfOnAmazon').checked;
+      let instruction = document.getElementById('nlRuleInput').value.trim();
+
+      if (isResume) {
+        try {
+          const savedJob = JSON.parse(localStorage.getItem(STORAGE_JOB_KEY) || 'null');
+          if (savedJob) {
+            if (!isbns.length && savedJob.isbns?.length) {
+              isbns = savedJob.isbns;
+              document.getElementById('isbnList').value = isbns.join('\n');
+              document.getElementById('isbnCountBadge').textContent = `${isbns.length} ISBNs`;
             }
-
-            const dateStr = new Date().toISOString().slice(0, 10);
-            XLSX.writeFile(wb, `Extracted_Books_${dateStr}.xlsx`);
-            showToast(`Exported ${appState.extractedRows.length} rows to Excel (.xlsx)!`, 'success');
-        }
-
-        // =========================================================================
-        // 7. MODALS, RULE MANAGEMENT & 10-PAGE SAMPLE GENERATOR
-        // =========================================================================
-        function openModal(id) {
-            const el = document.getElementById(id);
-            el.classList.remove('hidden');
-            el.classList.add('flex');
-            if (id === 'memory-modal') renderSavedFormatsModal();
-            lucide.createIcons();
-        }
-
-        function closeModal(id) {
-            const el = document.getElementById(id);
-            el.classList.add('hidden');
-            el.classList.remove('flex');
-        }
-
-        function renderSavedFormatsModal() {
-            const list = document.getElementById('saved-formats-list');
-            if (appState.savedFormatRules.length === 0) {
-                list.innerHTML = '<p class="text-xs text-slate-400 text-center py-8">No format rules saved yet. Run an instruction on a PDF to auto-save its format rule.</p>';
-                return;
+            if (!links.length && savedJob.links?.length) {
+              links = savedJob.links;
+              document.getElementById('linkList').value = links.join('\n');
+              document.getElementById('linkCountBadge').textContent = `${links.length} Links`;
             }
-            list.innerHTML = appState.savedFormatRules.map(rule => `
-                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <span class="font-bold text-sm text-slate-900">${escapeHtml(rule.name)}</span>
-                            <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">${escapeHtml(rule.signature)}</span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <button type="button" onclick="loadSavedRuleIntoEditor('${rule.id}')" class="px-2.5 py-1 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">
-                                Use Rule
-                            </button>
-                            <button type="button" onclick="deleteSavedRule('${rule.id}')" class="px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg">
-                                Delete
-                            </button>
-                        </div>
-                    </div>
-                    <p class="text-xs text-slate-700 bg-white p-2 rounded-lg border border-slate-200/80">${escapeHtml(rule.instruction)}</p>
-                    <p class="text-[11px] text-slate-400">Updated: ${escapeHtml(rule.updatedAt)}</p>
-                </div>
-            `).join('');
+            if (savedJob.domain) domain = savedJob.domain;
+            if (typeof savedJob.enrichPdf === 'boolean') enrichPdf = savedJob.enrichPdf;
+            if (!instruction && savedJob.instruction) instruction = savedJob.instruction;
+          }
+        } catch {}
+      }
+
+      if (!files.length && !isbns.length && !links.length && !isResume) {
+        return alert('Please upload PDFs, paste ISBNs, or paste Links first.');
+      }
+
+      localStorage.setItem(STORAGE_JOB_KEY, JSON.stringify({ isbns, links, domain, enrichPdf, instruction }));
+
+      const btn = document.getElementById('runAllBtn');
+      const resBtn = document.getElementById('resumeBtn');
+      btn.disabled = true;
+      resBtn.disabled = true;
+      log(isResume ? `=== Resuming Unified Pipeline From Checkpoint (${domain}) ===` : `=== Starting Unified Pipeline (${domain}) ===`, 'warn');
+
+      try {
+        let pdfBooks = [];
+        for (const f of files) {
+          const rows = await extractBooksFromPdfFile(f, instruction);
+          pdfBooks.push(...rows);
         }
 
-        function loadSavedRuleIntoEditor(ruleId) {
-            const rule = appState.savedFormatRules.find(r => r.id === ruleId);
-            if (!rule) return;
-            document.getElementById('nl-instruction-input').value = rule.instruction;
-            document.getElementById('format-profile-name').value = rule.name;
-            appState.compiledRule = rule.compiledRule;
-            renderCompiledRuleDisplay(rule.compiledRule, 'Loaded from Memory');
-            closeModal('memory-modal');
-            showToast(`Loaded rule "${rule.name}". Click Run to extract!`, 'success');
-        }
+        const serverOnline = await checkServer();
 
-        function deleteSavedRule(ruleId) {
-            appState.savedFormatRules = appState.savedFormatRules.filter(r => r.id !== ruleId);
-            persistSavedRulesToStorage();
-            renderSavedFormatsModal();
-            showToast('Deleted saved format rule.', 'info');
-        }
-
-        function exportRulesToJson() {
-            const blob = new Blob([JSON.stringify(appState.savedFormatRules, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'pdf_format_rules_backup.json';
-            a.click();
-            URL.revokeObjectURL(url);
-        }
-
-        function importRulesFromJson(e) {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = ev => {
-                try {
-                    const imported = JSON.parse(ev.target.result);
-                    if (!Array.isArray(imported)) throw new Error('Expected JSON array');
-                    appState.savedFormatRules = imported;
-                    persistSavedRulesToStorage();
-                    renderSavedFormatsModal();
-                    showToast(`Imported ${imported.length} saved format rule(s).`, 'success');
-                } catch {
-                    showToast('Invalid JSON rules file.', 'error');
-                }
-            };
-            reader.readAsText(file);
-            e.target.value = '';
-        }
-
-        // Generates a 10-page sample catalog with 35 books per page (350 books total) in "Bold Title + 'by' Author + Description" format
-        function loadSampleCatalogPdf() {
-            const authors = [
-                'Rohan Kulkarni', 'Meera Nair', 'Vikramaditya Rao', 'Ananya Chatterjee',
-                'Siddharth Joshi', 'Kavita Deshmukh', 'Arjun Malhotra', 'Neha Kapoor',
-                'Devansh Tripathi', 'Priya Sundaram'
-            ];
-            const publishers = ['Penguin India', 'HarperCollins', 'Oxford Press', 'Rupa Publications'];
-            const bindings = ['Paperback', 'Hardcover'];
-            const pages = [];
-
-            let bookCounter = 1;
-            for (let p = 1; p <= 10; p++) {
-                const lines = [{ text: `Catalog 2026 — Page ${p} of 10`, isBoldLine: false }];
-                for (let b = 1; b <= 35; b++) {
-                    const title = `Book Title ${bookCounter}: Essentials of Modern Reading Vol.${b}`;
-                    const author = authors[(bookCounter - 1) % authors.length];
-                    const pub = publishers[(bookCounter - 1) % publishers.length];
-                    const bind = bindings[bookCounter % bindings.length];
-                    const weight = `${280 + (bookCounter % 15) * 25}g`;
-                    const isbn = `9789352${String(100000 + bookCounter).slice(-6)}`;
-
-                    lines.push({ text: title, isBoldLine: true });
-                    lines.push({ text: `by ${author} | ${pub} | ${bind} | ${weight} | ISBN ${isbn}`, isBoldLine: false });
-                    lines.push({
-                        text: `A detailed overview and reader notes for book #${bookCounter} covering key chapters, study highlights, and background context that should be ignored.`,
-                        isBoldLine: false
-                    });
-                    bookCounter++;
-                }
-                pages.push({
-                    pageNum: p,
-                    text: lines.map(l => l.text).join('\n'),
-                    lines
-                });
+        if (pdfBooks.length > 0) {
+          if (enrichPdf && serverOnline) {
+            log(`Enriching ${pdfBooks.length} PDF books on ${domain} (with checkpoint)...`);
+            const enriched = await callHelperEndpoint('/api/enrich-pdf-books', { books: pdfBooks, domain, resume: isResume });
+            const added = appendUniqueRecords(enriched.results || []);
+            log(`PDF Enrichment added ${added} new rows.`, 'ok');
+          } else {
+            appendUniqueRecords(pdfBooks);
+            if (enrichPdf && !serverOnline) {
+              log('Server offline: added raw PDF rows without Amazon enrichment.', 'err');
             }
-
-            const sigInfo = computeFormatSignature(pages, 'Sample_10Page_350Books_Catalog.pdf');
-            const samplePdf = {
-                id: 'sample_10p_' + Date.now(),
-                name: 'Sample_10Page_350Books_Catalog.pdf',
-                pageCount: 10,
-                pages,
-                signature: sigInfo.signature,
-                signatureMeta: sigInfo.meta
-            };
-
-            appState.loadedPdfs.unshift(samplePdf);
-            applyPresetInstruction('bold_by_skip_desc');
-            document.getElementById('format-profile-name').value = 'Catalog Format A (Bold Title + "by" Author)';
-            selectActivePdf(samplePdf.id);
-            appendLog('Loaded 10-page sample PDF containing 350 books (35 books/page) with descriptions.', 'success');
-            showToast('Loaded 10-page sample (350 books). Click "Run Rule & Extract Books"!', 'success');
+          }
         }
 
-        function escapeRegex(str) {
-            return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (isbns.length > 0 || isResume) {
+          if (!serverOnline) {
+            log('Skipped ISBNs because Local Helper is offline.', 'err');
+          } else {
+            log(`Processing ISBN queue (skipping already-saved items if resuming)...`);
+            const isbnRes = await callHelperEndpoint('/api/process-isbns', { isbns, domain, resume: isResume });
+            const added = appendUniqueRecords(isbnRes.results || []);
+            log(`Added ${added} new exact-ISBN rows.`, 'ok');
+          }
         }
 
-        function escapeHtml(str) {
-            return String(str || '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
+        if (links.length > 0 || isResume) {
+          if (!serverOnline) {
+            log('Skipped Links because Local Helper is offline.', 'err');
+          } else {
+            log(`Harvesting Link queue (skipping already-saved items if resuming)...`);
+            const linkRes = await callHelperEndpoint('/api/process-links', { links, domain, resume: isResume });
+            const added = appendUniqueRecords(linkRes.results || []);
+            log(`Added ${added} new link-harvested binding rows.`, 'ok');
+          }
         }
-    </script>
+
+        await checkServer();
+        log('=== Unified Pipeline Finished! Ready to Export Excel ===', 'ok');
+      } catch (err) {
+        log(`Pipeline interrupted/error: ${err.message} — progress is saved; click "Resume From Checkpoint" once ready.`, 'err');
+        await checkServer();
+      } finally {
+        btn.disabled = false;
+        resBtn.disabled = false;
+      }
+    }
+
+    function renderTable() {
+      const q = (document.getElementById('searchFilter').value || '').toLowerCase();
+      const filtered = records.filter(r =>
+        !q || Object.values(r).some(v => String(v || '').toLowerCase().includes(q))
+      );
+      document.getElementById('rowCount').textContent = filtered.length;
+      const tbody = document.getElementById('resultsBody');
+      tbody.innerHTML = filtered.map((r, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td title="${r.sourceInput || ''}">${r.sourceInput || ''}</td>
+          <td>${r.isbn || ''}</td>
+          <td title="${r.title || ''}">${r.title || ''}</td>
+          <td title="${r.author || ''}">${r.author || ''}</td>
+          <td>${r.binding || ''}</td>
+          <td title="${r.publisher || ''}">${r.publisher || ''}</td>
+          <td>${r.weight || ''}</td>
+          <td>${r.pubDate || ''}</td>
+          <td>${r.currency || ''}</td>
+          <td>${r.price || ''}</td>
+          <td title="${r.salesRank || ''}">${r.salesRank || ''}</td>
+          <td>${r.site || ''}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function clearAllDataAndCheckpoint() {
+      if (!confirm('Clear all extracted rows from table AND delete saved checkpoint on server?')) return;
+      records = [];
+      saveBackupRecords();
+      localStorage.removeItem(STORAGE_JOB_KEY);
+      renderTable();
+      try {
+        const base = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
+        await fetch(`${base}/api/reset-checkpoint`, { method: 'POST' });
+      } catch {}
+      await checkServer();
+      log('Cleared table and reset checkpoint.', 'warn');
+    }
+
+    function exportExcel() {
+      if (!records.length) return alert('No rows to export yet.');
+      const formatted = records.map(r => ({
+        'ISBN': r.isbn || '',
+        'Title': r.title || '',
+        'Author': r.author || '',
+        'Binding': r.binding || '',
+        'Publisher': r.publisher || '',
+        'Weight': r.weight || '',
+        'Publication Date': r.pubDate || '',
+        'Currency': r.currency || '',
+        'Price': r.price || '',
+        'Sales Rank': r.salesRank || '',
+        'Extracted From Site': r.site || '',
+        'Source Input': r.sourceInput || ''
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(formatted);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Books_Data');
+      const stamp = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `Amazon_Books_Final_${stamp}.xlsx`);
+      log(`Exported ${formatted.length} rows to Excel.`, 'ok');
+    }
+
+    renderSavedRules();
+    renderTable();
+    checkServer();
+  </script>
 </body>
 </html>
