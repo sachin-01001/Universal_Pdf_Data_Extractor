@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal Book Catalog & Amazon Enrichment Studio (v3 Fixed)</title>
+  <title>Universal Book Catalog & Amazon Enrichment Studio (v6)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
@@ -64,7 +64,7 @@
     .dot.online { background: var(--success); }
 
     .container {
-      max-width: 1400px;
+      max-width: 1480px;
       margin: 0 auto;
       padding: 20px;
     }
@@ -106,10 +106,31 @@
       outline: none;
       border-color: var(--accent);
     }
+    .section-site-bar {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .section-site-bar label {
+      margin: 0;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    .section-site-bar select {
+      padding: 5px 8px;
+      font-size: 0.82rem;
+    }
 
-    .grid-3 {
+    .grid-2x2 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
       gap: 18px;
       margin-bottom: 20px;
     }
@@ -129,6 +150,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
     .badge {
       font-size: 0.75rem;
@@ -178,6 +200,64 @@
       color: var(--text);
       cursor: pointer;
     }
+
+    /* Live Progress Bar Panel */
+    .progress-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .progress-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.88rem;
+    }
+    .progress-pct {
+      font-weight: 700;
+      color: var(--accent);
+      font-size: 0.95rem;
+    }
+    .progress-track {
+      width: 100%;
+      height: 16px;
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0284c7, #38bdf8, #22c55e);
+      background-size: 200% 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+    .progress-fill.active {
+      animation: progressStripe 1.6s linear infinite;
+    }
+    @keyframes progressStripe {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+    .progress-sub {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
     .log-box {
       background: #090d16;
       border: 1px solid var(--border);
@@ -258,7 +338,7 @@
 </head>
 <body>
   <header>
-    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v3 Fixed</span></h1>
+    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v6 Per-Section Site</span></h1>
     <div style="display:flex; gap:10px; align-items:center;">
       <span class="status-pill" id="serverStatus">
         <span class="dot" id="serverDot"></span>
@@ -273,8 +353,8 @@
     <div class="global-bar">
       <div class="global-controls">
         <div>
-          <label for="amazonDomain">Target Amazon Marketplace</label>
-          <select id="amazonDomain">
+          <label for="amazonDomain">Default Amazon Marketplace</label>
+          <select id="amazonDomain" onchange="syncAllSectionSites(this.value)">
             <option value="amazon.in">amazon.in (India - INR)</option>
             <option value="amazon.com">amazon.com (USA - USD)</option>
           </select>
@@ -310,18 +390,25 @@
       </div>
     </div>
 
-    <!-- 3 Input Modules -->
-    <div class="grid-3">
+    <!-- 4 Input Modules -->
+    <div class="grid-2x2">
       <!-- 1. Multi-PDF Extractor + Natural Language Rules -->
       <div class="card">
-        <h2>1. Multi-PDF Extractor <span class="badge">Self-Learning Rules</span></h2>
+        <h2>1. Multi-PDF Extractor <span class="badge">Source: PDF Name</span></h2>
+        <div class="section-site-bar">
+          <label for="pdfSiteSelect">Extract / Enrich From Site:</label>
+          <select id="pdfSiteSelect">
+            <option value="amazon.in">amazon.in (India - INR)</option>
+            <option value="amazon.com">amazon.com (USA - USD)</option>
+          </select>
+        </div>
         <div>
           <label for="pdfFiles">Upload Multiple PDFs (e.g. 2–5 catalogs at once)</label>
           <input type="file" id="pdfFiles" accept="application/pdf" multiple style="width:100%;" />
         </div>
         <div>
           <label for="nlRuleInput">Natural Language Format Instruction</label>
-          <textarea id="nlRuleInput" rows="3" style="width:100%;" placeholder="Example: Title is in bold/first line, author comes after 'by', ignore short description paragraphs, extract ISBN if present."></textarea>
+          <textarea id="nlRuleInput" rows="2" style="width:100%;" placeholder="Example: Title is in bold/first line, author comes after 'by', ignore short description paragraphs, extract ISBN if present."></textarea>
         </div>
         <div class="row-actions">
           <button class="btn btn-secondary" onclick="extractPdfsOnly()">Extract PDFs Only</button>
@@ -335,13 +422,20 @@
 
       <!-- 2. Bulk ISBN Lookup (Exact Binding Match) -->
       <div class="card">
-        <h2>2. Bulk ISBN Exact Matcher <span class="badge">Exact Binding Only</span></h2>
+        <h2>2. Bulk ISBN Exact Matcher <span class="badge">Source: isbn working</span></h2>
+        <div class="section-site-bar">
+          <label for="isbnSiteSelect">Extract From Site:</label>
+          <select id="isbnSiteSelect">
+            <option value="amazon.in">amazon.in (India - INR)</option>
+            <option value="amazon.com">amazon.com (USA - USD)</option>
+          </select>
+        </div>
         <div>
           <label for="isbnList">Paste 50–100+ ISBNs (one per line, or comma/space separated)</label>
-          <textarea id="isbnList" rows="6" style="width:100%;" placeholder="9780143452126&#10;9789356291234&#10;9780670097111"></textarea>
+          <textarea id="isbnList" rows="5" style="width:100%;" placeholder="9780143452126&#10;9789356291234&#10;9780670097111"></textarea>
         </div>
         <div style="font-size:0.8rem; color:var(--muted);">
-          Opens each ISBN on selected Amazon site, verifies product page ISBN, and extracts <strong>only the matching binding</strong>.
+          Extracts matching ISBN binding from chosen site with <strong>Sales Rank</strong> and sets Source column to <strong>isbn working</strong>.
         </div>
         <div class="row-actions">
           <button class="btn btn-secondary" onclick="runIsbnQueue()">🔍 Run ISBN Queue</button>
@@ -349,15 +443,46 @@
         </div>
       </div>
 
-      <!-- 3. Multiple Catalog / Best Seller / Vendor Links -->
+      <!-- 3. Title + Author Paste Section -->
       <div class="card">
-        <h2>3. Multi-Link Book Harvester <span class="badge">Carousels + Multi-Page</span></h2>
+        <h2>3. Title + Author Extractor <span class="badge">Source: title author work</span></h2>
+        <div class="section-site-bar">
+          <label for="titleAuthorSiteSelect">Extract From Site:</label>
+          <select id="titleAuthorSiteSelect">
+            <option value="amazon.in">amazon.in (India - INR)</option>
+            <option value="amazon.com">amazon.com (USA - USD)</option>
+          </select>
+        </div>
         <div>
-          <label for="linkList">Paste Multiple Links (Amazon Best Sellers, Hot New Releases, Award Winners, Vendor Pages — 1 per line)</label>
-          <textarea id="linkList" rows="6" style="width:100%;" placeholder="https://www.amazon.in/gp/bestsellers/books/&#10;https://www.amazon.com/gp/new-releases/books/"></textarea>
+          <label for="titleAuthorList">Paste Title & Author (1 per line — formats like: <code>Book Title - Author Name</code>, <code>Book Title | Author Name</code>, <code>Book Title by Author Name</code>, or <code>Book Title, Author Name</code>)</label>
+          <textarea id="titleAuthorList" rows="5" style="width:100%;" placeholder="Atomic Habits - James Clear&#10;The Psychology of Money | Morgan Housel&#10;Deep Work by Cal Newport"></textarea>
         </div>
         <div style="font-size:0.8rem; color:var(--muted);">
-          Clicks carousel/slider arrows to reveal hidden books (6–12+ per shelf), navigates across 2–3+ pages, and extracts <strong>all bindings</strong>.
+          Searches Title + Author on chosen site, extracts bindings & <strong>Sales Rank</strong>, and sets Source column to <strong>title author work</strong>.
+        </div>
+        <div class="row-actions">
+          <button class="btn btn-secondary" onclick="runTitleAuthorQueue()">✍️ Run Title + Author Queue</button>
+          <span class="badge" id="titleAuthorCountBadge">0 Entries</span>
+        </div>
+      </div>
+
+      <!-- 4. Multiple Catalog / Best Seller / Vendor Links -->
+      <div class="card">
+        <h2>4. Multi-Link Book Harvester <span class="badge">Source: link working</span></h2>
+        <div class="section-site-bar">
+          <label for="linkSiteSelect">Extract From Site:</label>
+          <select id="linkSiteSelect">
+            <option value="auto">Auto-Detect From Link (amazon.com / amazon.in)</option>
+            <option value="amazon.com">Force amazon.com (USA - USD)</option>
+            <option value="amazon.in">Force amazon.in (India - INR)</option>
+          </select>
+        </div>
+        <div>
+          <label for="linkList">Paste Multiple Links (1 per line — supports <code>amazon.com</code> & <code>amazon.in</code>)</label>
+          <textarea id="linkList" rows="5" style="width:100%;" placeholder="https://www.amazon.com/gp/bestsellers/books/&#10;https://www.amazon.in/gp/bestsellers/books/"></textarea>
+        </div>
+        <div style="font-size:0.8rem; color:var(--muted);">
+          Uses selected site mode or link domain, extracts all bindings + <strong>Sales Rank</strong>, and sets Source column to <strong>link working</strong>.
         </div>
         <div class="row-actions">
           <button class="btn btn-secondary" onclick="runLinkQueue()">🌐 Run Link Queue</button>
@@ -366,8 +491,25 @@
       </div>
     </div>
 
+    <!-- Working Progress Bar -->
+    <div class="progress-panel" id="progressPanel">
+      <div class="progress-top">
+        <div>
+          <strong>Working Progress:</strong> <span id="progressStageText">Idle — Ready to start</span>
+        </div>
+        <div class="progress-pct" id="progressPercentText">0% (0 / 0)</div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressBarFill"></div>
+      </div>
+      <div class="progress-sub">
+        <span id="progressCurrentItem">Current Item: None</span>
+        <span id="progressRowsCounter">Rows Extracted: 0</span>
+      </div>
+    </div>
+
     <!-- Live Activity Log -->
-    <div class="log-box" id="logBox">Ready. v3 automatically saves progress to browser backup + server checkpoint (progress_checkpoint.json) so power/internet drops can resume where left off.</div>
+    <div class="log-box" id="logBox">Ready. v6 lets you pick amazon.in or amazon.com separately for PDF, ISBN, Title+Author, and Link sections.</div>
 
     <!-- Unified Output Table -->
     <div class="table-wrap">
@@ -384,7 +526,7 @@
           <thead>
             <tr>
               <th>#</th>
-              <th>Source Input</th>
+              <th>Source</th>
               <th>ISBN</th>
               <th>Title</th>
               <th>Author</th>
@@ -408,10 +550,18 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
     const STORAGE_RULES_KEY = 'book_extractor_format_rules_v2';
-    const STORAGE_RECORDS_KEY = 'book_extractor_records_backup_v3';
-    const STORAGE_JOB_KEY = 'book_extractor_last_job_v3';
+    const STORAGE_RECORDS_KEY = 'book_extractor_records_backup_v4';
+    const STORAGE_JOB_KEY = 'book_extractor_last_job_v6';
 
     let records = loadBackupRecords();
+    let progressPollTimer = null;
+
+    function syncAllSectionSites(siteVal) {
+      if (!siteVal) return;
+      document.getElementById('pdfSiteSelect').value = siteVal;
+      document.getElementById('isbnSiteSelect').value = siteVal;
+      document.getElementById('titleAuthorSiteSelect').value = siteVal;
+    }
 
     function escapeHtml(str) {
       return String(str || '')
@@ -429,6 +579,63 @@
       box.scrollTop = box.scrollHeight;
     }
 
+    function updateProgressBar(done, total, stageText, currentItemText, isRunning) {
+      const safeTotal = Math.max(0, Number(total) || 0);
+      const safeDone = Math.max(0, Math.min(safeTotal || Number(done) || 0, Number(done) || 0));
+      const pct = safeTotal > 0 ? Math.round((safeDone / safeTotal) * 100) : (isRunning ? 15 : 0);
+
+      const fill = document.getElementById('progressBarFill');
+      fill.style.width = pct + '%';
+      if (isRunning) {
+        fill.classList.add('active');
+      } else {
+        fill.classList.remove('active');
+      }
+
+      document.getElementById('progressPercentText').textContent = pct + '% (' + safeDone + ' / ' + safeTotal + ')';
+      if (stageText) {
+        document.getElementById('progressStageText').textContent = stageText;
+      }
+      if (currentItemText !== undefined && currentItemText !== null) {
+        document.getElementById('progressCurrentItem').textContent = 'Current Item: ' + (currentItemText || 'None');
+      }
+      document.getElementById('progressRowsCounter').textContent = 'Rows Extracted: ' + records.length;
+    }
+
+    async function pollLiveProgressOnce() {
+      const base = getServerBaseUrl();
+      try {
+        const res = await fetch(base + '/api/live-progress');
+        if (!res.ok) return;
+        const p = await res.json();
+        if (p && p.running) {
+          updateProgressBar(
+            p.done || 0,
+            p.total || 0,
+            p.stage || 'Working...',
+            p.current_item || 'Processing...',
+            true
+          );
+          if (Array.isArray(p.new_rows) && p.new_rows.length) {
+            appendUniqueRecords(p.new_rows);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function startProgressPolling() {
+      stopProgressPolling();
+      pollLiveProgressOnce();
+      progressPollTimer = setInterval(pollLiveProgressOnce, 1200);
+    }
+
+    function stopProgressPolling() {
+      if (progressPollTimer) {
+        clearInterval(progressPollTimer);
+        progressPollTimer = null;
+      }
+    }
+
     function loadBackupRecords() {
       try {
         return JSON.parse(localStorage.getItem(STORAGE_RECORDS_KEY) || '[]');
@@ -443,6 +650,10 @@
       } catch (e) {}
     }
 
+    function getSourceLabel(r) {
+      return r.source || r.sourceInput || '';
+    }
+
     function appendUniqueRecords(newRows) {
       if (!Array.isArray(newRows) || !newRows.length) return 0;
       const existingKeys = new Set(
@@ -450,15 +661,19 @@
       );
       let added = 0;
       for (const r of newRows) {
-        const key = (r.isbn || '').toUpperCase() + '|' + (r.title || '').toLowerCase() + '|' + (r.binding || '').toLowerCase() + '|' + (r.site || '').toLowerCase();
+        const normalized = Object.assign({}, r, {
+          source: r.source || r.sourceInput || ''
+        });
+        const key = (normalized.isbn || '').toUpperCase() + '|' + (normalized.title || '').toLowerCase() + '|' + (normalized.binding || '').toLowerCase() + '|' + (normalized.site || '').toLowerCase();
         if (!existingKeys.has(key)) {
           existingKeys.add(key);
-          records.push(r);
+          records.push(normalized);
           added++;
         }
       }
       saveBackupRecords();
       renderTable();
+      document.getElementById('progressRowsCounter').textContent = 'Rows Extracted: ' + records.length;
       return added;
     }
 
@@ -563,8 +778,10 @@
 
       const extracted = [];
       const isbnRegex = new RegExp('(?:97[89][- ]?)?\d{9}[\dX]', 'g');
+      const sourceName = file.name;
 
       for (let p = 1; p <= pdf.numPages; p++) {
+        updateProgressBar(p - 1, pdf.numPages, 'Reading PDF: ' + file.name, 'Page ' + p + ' of ' + pdf.numPages, true);
         const page = await pdf.getPage(p);
         const textContent = await page.getTextContent();
 
@@ -602,7 +819,7 @@
           if (byMatch) {
             if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
             currentBook = {
-              sourceInput: 'PDF: ' + file.name,
+              source: sourceName,
               isbn: isbnFound || '',
               title: byMatch[1].trim(),
               author: byMatch[2].trim(),
@@ -620,7 +837,7 @@
           } else if (lines[i].hasBold && line.length >= 3 && line.length <= 120 && !isbnFound) {
             if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
             currentBook = {
-              sourceInput: 'PDF: ' + file.name,
+              source: sourceName,
               isbn: '',
               title: line,
               author: '',
@@ -636,7 +853,7 @@
           } else if (isbnFound) {
             if (!currentBook) {
               currentBook = {
-                sourceInput: 'PDF: ' + file.name,
+                source: sourceName,
                 isbn: isbnFound,
                 title: '',
                 author: '',
@@ -661,6 +878,7 @@
         }
       }
 
+      updateProgressBar(pdf.numPages, pdf.numPages, 'PDF Read Complete: ' + file.name, extracted.length + ' books found', false);
       log('Extracted ' + extracted.length + ' candidate entries from "' + file.name + '".', 'ok');
       return extracted;
     }
@@ -670,16 +888,62 @@
       if (!files.length) return alert('Please select at least one PDF file.');
       const instruction = document.getElementById('nlRuleInput').value.trim();
 
-      for (const file of files) {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        updateProgressBar(i, files.length, 'Extracting PDF ' + (i + 1) + ' of ' + files.length, file.name, true);
         const rows = await extractBooksFromPdfFile(file, instruction);
         appendUniqueRecords(rows);
       }
+      updateProgressBar(files.length, files.length, 'PDF Extraction Completed', 'Done', false);
     }
 
     function parseIsbns() {
       const raw = document.getElementById('isbnList').value || '';
       const tokens = raw.split(/[^0-9A-Za-z]+/).map(s => s.replace(/[^0-9Xx]/g, '').toUpperCase()).filter(s => s.length === 10 || s.length === 13);
       return Array.from(new Set(tokens));
+    }
+
+    function parseTitleAuthorEntries() {
+      const raw = document.getElementById('titleAuthorList').value || '';
+      const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const parsed = [];
+      for (const line of lines) {
+        let title = line;
+        let author = '';
+        const bySplit = line.match(/^(.+?)\s+(?:by|BY|By)\s+(.+)$/);
+        if (bySplit) {
+          title = bySplit[1].trim();
+          author = bySplit[2].trim();
+        } else if (line.includes(' - ')) {
+          const idx = line.lastIndexOf(' - ');
+          title = line.slice(0, idx).trim();
+          author = line.slice(idx + 3).trim();
+        } else if (line.includes(' | ')) {
+          const parts = line.split(' | ');
+          title = parts[0].trim();
+          author = parts.slice(1).join(' ').trim();
+        } else if (line.includes(' — ')) {
+          const idx = line.lastIndexOf(' — ');
+          title = line.slice(0, idx).trim();
+          author = line.slice(idx + 3).trim();
+        } else if (line.includes(' – ')) {
+          const idx = line.lastIndexOf(' – ');
+          title = line.slice(0, idx).trim();
+          author = line.slice(idx + 3).trim();
+        } else if (line.includes(',')) {
+          const idx = line.indexOf(',');
+          const left = line.slice(0, idx).trim();
+          const right = line.slice(idx + 1).trim();
+          if (left && right && right.length <= 70) {
+            title = left;
+            author = right;
+          }
+        }
+        if (title) {
+          parsed.push({ title, author });
+        }
+      }
+      return parsed;
     }
 
     function parseLinks() {
@@ -689,45 +953,76 @@
 
     function updateInputCounters() {
       document.getElementById('isbnCountBadge').textContent = parseIsbns().length + ' ISBNs';
+      document.getElementById('titleAuthorCountBadge').textContent = parseTitleAuthorEntries().length + ' Entries';
       document.getElementById('linkCountBadge').textContent = parseLinks().length + ' Links';
     }
 
     document.getElementById('isbnList').addEventListener('input', updateInputCounters);
     document.getElementById('isbnList').addEventListener('change', updateInputCounters);
+    document.getElementById('titleAuthorList').addEventListener('input', updateInputCounters);
+    document.getElementById('titleAuthorList').addEventListener('change', updateInputCounters);
     document.getElementById('linkList').addEventListener('input', updateInputCounters);
     document.getElementById('linkList').addEventListener('change', updateInputCounters);
 
-    async function callHelperEndpoint(endpoint, payload) {
+    async function callHelperEndpoint(endpoint, payload, stageLabel) {
       const base = getServerBaseUrl();
       const settings = getHelperSettings();
       const body = Object.assign({}, payload, settings);
-      const res = await fetch(base + endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(errText || ('HTTP ' + res.status));
+      updateProgressBar(0, 1, stageLabel || 'Running helper task...', 'Connecting to browser...', true);
+      startProgressPolling();
+      try {
+        const res = await fetch(base + endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(errText || ('HTTP ' + res.status));
+        }
+        return await res.json();
+      } finally {
+        stopProgressPolling();
       }
-      return res.json();
     }
 
     async function runIsbnQueue() {
       updateInputCounters();
       const isbns = parseIsbns();
       if (!isbns.length) return alert('Paste at least one valid 10 or 13 digit ISBN.');
-      const domain = document.getElementById('amazonDomain').value;
+      const domain = document.getElementById('isbnSiteSelect').value || document.getElementById('amazonDomain').value;
       if (!(await checkServer())) return alert('Local Python Helper is offline. Run `py -3.12 server.py` first.');
 
       log('Starting exact ISBN lookup for ' + isbns.length + ' ISBNs on ' + domain + '...', 'warn');
       try {
-        const data = await callHelperEndpoint('/api/process-isbns', { isbns, domain, resume: false });
+        const data = await callHelperEndpoint('/api/process-isbns', { isbns, domain, resume: false }, 'ISBN Lookup (' + domain + ')');
         const added = appendUniqueRecords(data.results || []);
         await checkServer();
-        log('Completed ISBN queue: ' + added + ' new rows added (' + (data.results || []).length + ' total returned).', 'ok');
+        updateProgressBar(isbns.length, isbns.length, 'ISBN Queue Completed (' + domain + ')', 'All ' + isbns.length + ' ISBNs processed', false);
+        log('Completed ISBN queue on ' + domain + ': ' + added + ' new rows added (' + (data.results || []).length + ' total returned).', 'ok');
       } catch (e) {
+        updateProgressBar(0, isbns.length, 'ISBN Queue Interrupted', e.message, false);
         log('ISBN Queue Error: ' + e.message, 'err');
+      }
+    }
+
+    async function runTitleAuthorQueue() {
+      updateInputCounters();
+      const items = parseTitleAuthorEntries();
+      if (!items.length) return alert('Paste at least one Title and Author entry.');
+      const domain = document.getElementById('titleAuthorSiteSelect').value || document.getElementById('amazonDomain').value;
+      if (!(await checkServer())) return alert('Local Python Helper is offline. Run `py -3.12 server.py` first.');
+
+      log('Starting Title + Author extraction for ' + items.length + ' entries on ' + domain + '...', 'warn');
+      try {
+        const data = await callHelperEndpoint('/api/process-title-author', { items, domain, resume: false }, 'Title + Author Extraction (' + domain + ')');
+        const added = appendUniqueRecords(data.results || []);
+        await checkServer();
+        updateProgressBar(items.length, items.length, 'Title + Author Queue Completed (' + domain + ')', 'All ' + items.length + ' entries processed', false);
+        log('Completed Title + Author queue on ' + domain + ': ' + added + ' new rows added.', 'ok');
+      } catch (e) {
+        updateProgressBar(0, items.length, 'Title + Author Queue Interrupted', e.message, false);
+        log('Title + Author Queue Error: ' + e.message, 'err');
       }
     }
 
@@ -735,16 +1030,20 @@
       updateInputCounters();
       const links = parseLinks();
       if (!links.length) return alert('Paste at least one URL.');
-      const domain = document.getElementById('amazonDomain').value;
+      const linkSiteMode = document.getElementById('linkSiteSelect').value || 'auto';
+      const fallbackDomain = document.getElementById('amazonDomain').value;
+      const domain = linkSiteMode === 'auto' ? fallbackDomain : linkSiteMode;
       if (!(await checkServer())) return alert('Local Python Helper is offline. Run `py -3.12 server.py` first.');
 
-      log('Starting link harvester for ' + links.length + ' link(s) on ' + domain + '...', 'warn');
+      log('Starting link harvester for ' + links.length + ' link(s) [Mode: ' + linkSiteMode + ']...', 'warn');
       try {
-        const data = await callHelperEndpoint('/api/process-links', { links, domain, resume: false });
+        const data = await callHelperEndpoint('/api/process-links', { links, domain, site_mode: linkSiteMode, resume: false }, 'Link Harvesting (' + linkSiteMode + ')');
         const added = appendUniqueRecords(data.results || []);
         await checkServer();
+        updateProgressBar(links.length, links.length, 'Link Queue Completed', 'All ' + links.length + ' links processed', false);
         log('Completed Link queue: ' + added + ' new binding rows added.', 'ok');
       } catch (e) {
+        updateProgressBar(0, links.length, 'Link Queue Interrupted', e.message, false);
         log('Link Queue Error: ' + e.message, 'err');
       }
     }
@@ -753,8 +1052,13 @@
       updateInputCounters();
       let files = Array.from(document.getElementById('pdfFiles').files || []);
       let isbns = parseIsbns();
+      let titleAuthorItems = parseTitleAuthorEntries();
       let links = parseLinks();
-      let domain = document.getElementById('amazonDomain').value;
+      let pdfDomain = document.getElementById('pdfSiteSelect').value || document.getElementById('amazonDomain').value;
+      let isbnDomain = document.getElementById('isbnSiteSelect').value || document.getElementById('amazonDomain').value;
+      let taDomain = document.getElementById('titleAuthorSiteSelect').value || document.getElementById('amazonDomain').value;
+      let linkSiteMode = document.getElementById('linkSiteSelect').value || 'auto';
+      let defaultDomain = document.getElementById('amazonDomain').value;
       let enrichPdf = document.getElementById('enrichPdfOnAmazon').checked;
       let instruction = document.getElementById('nlRuleInput').value.trim();
 
@@ -766,29 +1070,40 @@
               isbns = savedJob.isbns;
               document.getElementById('isbnList').value = isbns.join('\n');
             }
+            if (!titleAuthorItems.length && savedJob.titleAuthorItems && savedJob.titleAuthorItems.length) {
+              titleAuthorItems = savedJob.titleAuthorItems;
+              document.getElementById('titleAuthorList').value = titleAuthorItems.map(x => x.title + (x.author ? ' - ' + x.author : '')).join('\n');
+            }
             if (!links.length && savedJob.links && savedJob.links.length) {
               links = savedJob.links;
               document.getElementById('linkList').value = links.join('\n');
             }
             updateInputCounters();
-            if (savedJob.domain) domain = savedJob.domain;
+            if (savedJob.pdfDomain) { pdfDomain = savedJob.pdfDomain; document.getElementById('pdfSiteSelect').value = pdfDomain; }
+            if (savedJob.isbnDomain) { isbnDomain = savedJob.isbnDomain; document.getElementById('isbnSiteSelect').value = isbnDomain; }
+            if (savedJob.taDomain) { taDomain = savedJob.taDomain; document.getElementById('titleAuthorSiteSelect').value = taDomain; }
+            if (savedJob.linkSiteMode) { linkSiteMode = savedJob.linkSiteMode; document.getElementById('linkSiteSelect').value = linkSiteMode; }
+            if (savedJob.defaultDomain) { defaultDomain = savedJob.defaultDomain; document.getElementById('amazonDomain').value = defaultDomain; }
             if (typeof savedJob.enrichPdf === 'boolean') enrichPdf = savedJob.enrichPdf;
             if (!instruction && savedJob.instruction) instruction = savedJob.instruction;
           }
         } catch (e) {}
       }
 
-      if (!files.length && !isbns.length && !links.length && !isResume) {
-        return alert('Please upload PDFs, paste ISBNs, or paste Links first.');
+      if (!files.length && !isbns.length && !titleAuthorItems.length && !links.length && !isResume) {
+        return alert('Please upload PDFs, paste ISBNs, paste Title+Author, or paste Links first.');
       }
 
-      localStorage.setItem(STORAGE_JOB_KEY, JSON.stringify({ isbns, links, domain, enrichPdf, instruction }));
+      localStorage.setItem(STORAGE_JOB_KEY, JSON.stringify({
+        isbns, titleAuthorItems, links, pdfDomain, isbnDomain, taDomain, linkSiteMode, defaultDomain, enrichPdf, instruction
+      }));
 
       const btn = document.getElementById('runAllBtn');
       const resBtn = document.getElementById('resumeBtn');
       btn.disabled = true;
       resBtn.disabled = true;
-      log(isResume ? '=== Resuming Unified Pipeline From Checkpoint (' + domain + ') ===' : '=== Starting Unified Pipeline (' + domain + ') ===', 'warn');
+      updateProgressBar(0, 1, isResume ? 'Resuming Pipeline...' : 'Starting Unified Pipeline...', 'Preparing tasks...', true);
+      log(isResume ? '=== Resuming Unified Pipeline From Checkpoint ===' : '=== Starting Unified Pipeline ===', 'warn');
 
       try {
         let pdfBooks = [];
@@ -801,10 +1116,10 @@
 
         if (pdfBooks.length > 0) {
           if (enrichPdf && serverOnline) {
-            log('Enriching ' + pdfBooks.length + ' PDF books on ' + domain + '...');
-            const enriched = await callHelperEndpoint('/api/enrich-pdf-books', { books: pdfBooks, domain, resume: isResume });
+            log('Enriching ' + pdfBooks.length + ' PDF books on ' + pdfDomain + '...');
+            const enriched = await callHelperEndpoint('/api/enrich-pdf-books', { books: pdfBooks, domain: pdfDomain, resume: isResume }, 'Enriching PDF Books (' + pdfDomain + ')');
             const added = appendUniqueRecords(enriched.results || []);
-            log('PDF Enrichment added ' + added + ' new rows.', 'ok');
+            log('PDF Enrichment (' + pdfDomain + ') added ' + added + ' new rows.', 'ok');
           } else {
             appendUniqueRecords(pdfBooks);
             if (enrichPdf && !serverOnline) {
@@ -817,10 +1132,21 @@
           if (!serverOnline) {
             log('Skipped ISBNs because Local Helper is offline.', 'err');
           } else {
-            log('Processing ISBN queue...');
-            const isbnRes = await callHelperEndpoint('/api/process-isbns', { isbns, domain, resume: isResume });
+            log('Processing ISBN queue on ' + isbnDomain + '...');
+            const isbnRes = await callHelperEndpoint('/api/process-isbns', { isbns, domain: isbnDomain, resume: isResume }, 'Processing ISBN Queue (' + isbnDomain + ')');
             const added = appendUniqueRecords(isbnRes.results || []);
-            log('Added ' + added + ' new exact-ISBN rows.', 'ok');
+            log('Added ' + added + ' new exact-ISBN rows (' + isbnDomain + ').', 'ok');
+          }
+        }
+
+        if (titleAuthorItems.length > 0 || isResume) {
+          if (!serverOnline) {
+            log('Skipped Title+Author because Local Helper is offline.', 'err');
+          } else {
+            log('Processing Title + Author queue on ' + taDomain + '...');
+            const taRes = await callHelperEndpoint('/api/process-title-author', { items: titleAuthorItems, domain: taDomain, resume: isResume }, 'Processing Title + Author Queue (' + taDomain + ')');
+            const added = appendUniqueRecords(taRes.results || []);
+            log('Added ' + added + ' new Title+Author rows (' + taDomain + ').', 'ok');
           }
         }
 
@@ -828,19 +1154,23 @@
           if (!serverOnline) {
             log('Skipped Links because Local Helper is offline.', 'err');
           } else {
-            log('Harvesting Link queue...');
-            const linkRes = await callHelperEndpoint('/api/process-links', { links, domain, resume: isResume });
+            const linkDomain = linkSiteMode === 'auto' ? defaultDomain : linkSiteMode;
+            log('Harvesting Link queue [Mode: ' + linkSiteMode + ']...');
+            const linkRes = await callHelperEndpoint('/api/process-links', { links, domain: linkDomain, site_mode: linkSiteMode, resume: isResume }, 'Harvesting Link Queue (' + linkSiteMode + ')');
             const added = appendUniqueRecords(linkRes.results || []);
             log('Added ' + added + ' new link-harvested binding rows.', 'ok');
           }
         }
 
         await checkServer();
+        updateProgressBar(1, 1, 'Pipeline Completed', 'All queued tasks finished', false);
         log('=== Unified Pipeline Finished! Ready to Export Excel ===', 'ok');
       } catch (err) {
+        updateProgressBar(0, 1, 'Pipeline Interrupted / Error', err.message, false);
         log('Pipeline interrupted/error: ' + err.message + ' — progress is saved; click "Resume From Checkpoint" once ready.', 'err');
         await checkServer();
       } finally {
+        stopProgressPolling();
         btn.disabled = false;
         resBtn.disabled = false;
       }
@@ -853,23 +1183,26 @@
       );
       document.getElementById('rowCount').textContent = filtered.length;
       const tbody = document.getElementById('resultsBody');
-      tbody.innerHTML = filtered.map((r, i) =>
-        '<tr>' +
-        '<td>' + (i + 1) + '</td>' +
-        '<td title="' + escapeHtml(r.sourceInput) + '">' + escapeHtml(r.sourceInput) + '</td>' +
-        '<td>' + escapeHtml(r.isbn) + '</td>' +
-        '<td title="' + escapeHtml(r.title) + '">' + escapeHtml(r.title) + '</td>' +
-        '<td title="' + escapeHtml(r.author) + '">' + escapeHtml(r.author) + '</td>' +
-        '<td>' + escapeHtml(r.binding) + '</td>' +
-        '<td title="' + escapeHtml(r.publisher) + '">' + escapeHtml(r.publisher) + '</td>' +
-        '<td>' + escapeHtml(r.weight) + '</td>' +
-        '<td>' + escapeHtml(r.pubDate) + '</td>' +
-        '<td>' + escapeHtml(r.currency) + '</td>' +
-        '<td>' + escapeHtml(r.price) + '</td>' +
-        '<td title="' + escapeHtml(r.salesRank) + '">' + escapeHtml(r.salesRank) + '</td>' +
-        '<td>' + escapeHtml(r.site) + '</td>' +
-        '</tr>'
-      ).join('');
+      tbody.innerHTML = filtered.map((r, i) => {
+        const src = getSourceLabel(r);
+        return (
+          '<tr>' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td title="' + escapeHtml(src) + '">' + escapeHtml(src) + '</td>' +
+          '<td>' + escapeHtml(r.isbn) + '</td>' +
+          '<td title="' + escapeHtml(r.title) + '">' + escapeHtml(r.title) + '</td>' +
+          '<td title="' + escapeHtml(r.author) + '">' + escapeHtml(r.author) + '</td>' +
+          '<td>' + escapeHtml(r.binding) + '</td>' +
+          '<td title="' + escapeHtml(r.publisher) + '">' + escapeHtml(r.publisher) + '</td>' +
+          '<td>' + escapeHtml(r.weight) + '</td>' +
+          '<td>' + escapeHtml(r.pubDate) + '</td>' +
+          '<td>' + escapeHtml(r.currency) + '</td>' +
+          '<td>' + escapeHtml(r.price) + '</td>' +
+          '<td title="' + escapeHtml(r.salesRank) + '">' + escapeHtml(r.salesRank) + '</td>' +
+          '<td>' + escapeHtml(r.site) + '</td>' +
+          '</tr>'
+        );
+      }).join('');
     }
 
     async function clearAllDataAndCheckpoint() {
@@ -878,6 +1211,7 @@
       saveBackupRecords();
       localStorage.removeItem(STORAGE_JOB_KEY);
       renderTable();
+      updateProgressBar(0, 0, 'Idle — Ready to start', 'None', false);
       try {
         const base = getServerBaseUrl();
         await fetch(base + '/api/reset-checkpoint', { method: 'POST' });
@@ -900,7 +1234,7 @@
         'Price': r.price || '',
         'Sales Rank': r.salesRank || '',
         'Extracted From Site': r.site || '',
-        'Source Input': r.sourceInput || ''
+        'Source': getSourceLabel(r)
       }));
 
       const ws = XLSX.utils.json_to_sheet(formatted);
@@ -914,6 +1248,7 @@
     renderSavedRules();
     updateInputCounters();
     renderTable();
+    updateProgressBar(0, 0, 'Idle — Ready to start', 'None', false);
     checkServer();
   </script>
 </body>
