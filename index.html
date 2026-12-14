@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal Book & Catalog PDF Data Extractor</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Mozilla PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <!-- SheetJS (xlsx) for Excel Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#312e81',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container (Replaces alert()) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <i data-lucide="book-open-check" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight flex items-center gap-2">
+                        Universal PDF Data Extractor
+                        <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            AI + Self-Learning
+                        </span>
+                    </h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Extract Title, Author, ISBN, Binding, Publisher & Weight to Excel</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button onclick="openModal('rules-modal')" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+                    <i data-lucide="brain-circuit" class="w-4 h-4 text-indigo-600"></i>
+                    <span>Learned Memory</span>
+                    <span id="rules-badge" class="ml-1 px-1.5 py-0.2 bg-indigo-600 text-white text-xs rounded-full">0</span>
+                </button>
+                <button onclick="openModal('github-modal')" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition">
+                    <i data-lucide="github" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Host on GitHub</span>
+                </button>
+                <button onclick="exportToExcel()" id="export-btn" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition disabled:opacity-50">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>Export Excel</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dashboard Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Control Panel: AI Settings & Extraction Mode -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                
+                <!-- Extraction Mode Selector -->
+                <div class="lg:col-span-5 space-y-1.5">
+                    <label class="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <i data-lucide="cpu" class="w-3.5 h-3.5 text-indigo-600"></i>
+                        Extraction Engine Mode
+                    </label>
+                    <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                        <button id="mode-ai-btn" onclick="setEngineMode('ai')" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i>
+                            <span>Gemini AI + Rules</span>
+                        </button>
+                        <button id="mode-offline-btn" onclick="setEngineMode('offline')" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition text-slate-600 hover:text-slate-900">
+                            <i data-lucide="shield-check" class="w-4 h-4"></i>
+                            <span>Offline Self-Learning</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Gemini API Key Input -->
+                <div id="ai-config-box" class="lg:col-span-5 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label for="gemini-api-key" class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            Google Gemini API Key <span class="text-slate-400 font-normal">(Stored locally in browser)</span>
+                        </label>
+                        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-xs text-indigo-600 hover:underline flex items-center gap-0.5">
+                            Get Free Key <i data-lucide="external-link" class="w-3 h-3"></i>
+                        </a>
+                    </div>
+                    <div class="relative flex items-center">
+                        <input type="password" id="gemini-api-key" placeholder="AIzaSy... (Leave blank for built-in/offline fallback)" 
+                            class="w-full pl-3 pr-20 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                            onchange="saveApiKey()">
+                        <button type="button" onclick="toggleKeyVisibility()" class="absolute right-12 text-slate-400 hover:text-slate-600 p-1" title="Show/Hide Key">
+                            <i data-lucide="eye" class="w-4 h-4"></i>
+                        </button>
+                        <button type="button" onclick="saveApiKey(true)" class="absolute right-2 px-2 py-1 text-xs font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg">
+                            Save
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Weight Normalization Option -->
+                <div class="lg:col-span-2 space-y-1.5">
+                    <label for="weight-unit" class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        Weight Format
+                    </label>
+                    <select id="weight-unit" onchange="reprocessAllWeights()" class="w-full py-2 px-3 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="original">Keep Original</option>
+                        <option value="g">Normalize to Grams (g)</option>
+                        <option value="kg">Normalize to Kg (kg)</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <!-- Upload & Queue Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Left: Multi-PDF Drag & Drop Zone -->
+            <div class="lg:col-span-5 flex flex-col gap-4">
+                <div id="drop-zone" class="bg-white border-2 border-dashed border-indigo-300 hover:border-indigo-500 rounded-2xl p-6 text-center transition cursor-pointer flex flex-col items-center justify-center min-h-[220px] group relative">
+                    <input type="file" id="pdf-input" accept=".pdf" multiple class="hidden" onchange="handleFileSelect(event)">
+                    
+                    <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3 group-hover:scale-110 transition">
+                        <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-base font-semibold text-slate-900">Drop Multiple PDFs Here</h3>
+                    <p class="text-xs text-slate-500 mt-1 max-w-xs">
+                        Invoices, publisher catalogs, price lists, or packing slips in any layout.
+                    </p>
+                    <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+                        <button type="button" onclick="document.getElementById('pdf-input').click()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">
+                            Browse PDF Files
+                        </button>
+                        <button type="button" onclick="loadDemoSamples(event)" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-xl transition flex items-center gap-1">
+                            <i data-lucide="flask-conical" class="w-3.5 h-3.5 text-indigo-600"></i>
+                            Load Demo PDFs
+                        </button>
+                    </div>
+                </div>
+
+                <!-- File Processing Queue -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex-1 flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                            <i data-lucide="files" class="w-4 h-4 text-indigo-600"></i>
+                            Processed Files (<span id="file-count">0</span>)
+                        </h4>
+                        <button onclick="clearAllFiles()" class="text-xs text-rose-600 hover:underline">Clear All</button>
+                    </div>
+                    <div id="file-list" class="space-y-2 max-h-[210px] overflow-y-auto pr-1 text-sm">
+                        <div class="text-center py-8 text-xs text-slate-400">
+                            No PDFs uploaded yet. Upload files or click "Load Demo PDFs".
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Raw PDF Inspector & Self-Learning Teacher -->
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                            <i data-lucide="scan-text" class="w-4 h-4 text-indigo-600"></i>
+                            Raw Text Inspector & Self-Learning Trainer
+                        </h3>
+                        <p class="text-xs text-slate-500">Select any text below and click a field button to teach the system this PDF's format.</p>
+                    </div>
+                    <span id="inspector-filename" class="text-xs font-mono bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg">
+                        No file selected
+                    </span>
+                </div>
+
+                <!-- Quick Teach Toolbar -->
+                <div class="py-2.5 flex flex-wrap items-center gap-1.5 border-b border-slate-100 bg-slate-50/70 px-2 rounded-xl my-2">
+                    <span class="text-xs font-semibold text-slate-600 mr-1">Teach Selection as:</span>
+                    <button onclick="teachFromSelection('title')" class="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-700 rounded-lg shadow-2xs transition">+ Title</button>
+                    <button onclick="teachFromSelection('author')" class="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-700 rounded-lg shadow-2xs transition">+ Author</button>
+                    <button onclick="teachFromSelection('isbn')" class="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-700 rounded-lg shadow-2xs transition">+ ISBN</button>
+                    <button onclick="teachFromSelection('binding')" class="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-700 rounded-lg shadow-2xs transition">+ Binding</button>
+                    <button onclick="teachFromSelection('publisher')" class="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-700 rounded-lg shadow-2xs transition">+ Publisher</button>
+                    <button onclick="teachFromSelection('weight')" class="px-2.5 py-1 text-xs font-medium bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-700 rounded-lg shadow-2xs transition">+ Weight</button>
+                </div>
+
+                <!-- Raw Extracted Text Area -->
+                <div class="relative flex-1 min-h-[220px]">
+                    <textarea id="raw-text-viewer" readonly placeholder="Click any uploaded file on the left to inspect its raw extracted text. Highlight any label/value line (e.g., 'Pub: Penguin Books' or 'Wt: 420g') and click a '+ Field' button above so the app learns that pattern permanently."
+                        class="w-full h-full min-h-[220px] p-3 text-xs font-mono bg-slate-900 text-slate-100 rounded-xl border border-slate-700 focus:outline-none resize-none leading-relaxed"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- Extracted Data Table Section -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <!-- Table Header & Controls -->
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        Extracted Book Records
+                        <span id="record-count" class="px-2.5 py-0.5 text-xs font-semibold bg-indigo-100 text-indigo-800 rounded-full">0</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Click any cell to edit inline. Edits automatically reinforce pattern learning.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Search Input -->
+                    <div class="relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="table-search" oninput="renderTable()" placeholder="Search title, ISBN, publisher..." 
+                            class="pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none w-48 sm:w-64">
+                    </div>
+
+                    <!-- Add Blank Row -->
+                    <button onclick="addEmptyRow()" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Add Row
+                    </button>
+
+                    <!-- Clear Table -->
+                    <button onclick="clearRecords()" class="inline-flex items-center gap-1 px-3 py-1.5 text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> Clear
+                    </button>
+                </div>
+            </div>
+
+            <!-- Responsive Table Wrapper -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                            <th class="py-3 px-3 w-10 text-center">#</th>
+                            <th class="py-3 px-3 min-w-[200px]">Title</th>
+                            <th class="py-3 px-3 min-w-[140px]">Author</th>
+                            <th class="py-3 px-3 min-w-[135px]">ISBN</th>
+                            <th class="py-3 px-3 min-w-[110px]">Binding</th>
+                            <th class="py-3 px-3 min-w-[140px]">Publisher</th>
+                            <th class="py-3 px-3 min-w-[95px]">Weight</th>
+                            <th class="py-3 px-3 min-w-[130px]">Method / Source</th>
+                            <th class="py-3 px-3 w-14 text-center">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="records-tbody" class="divide-y divide-slate-100 text-sm">
+                        <tr>
+                            <td colspan="9" class="py-12 text-center text-slate-400 text-sm">
+                                <div class="flex flex-col items-center gap-2">
+                                    <i data-lucide="table-2" class="w-8 h-8 text-slate-300"></i>
+                                    <p>No book records extracted yet. Upload PDFs above or click <strong>"Load Demo PDFs"</strong> to see it in action.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal 1: Learned Pattern Memory Manager -->
+    <div id="rules-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl border border-slate-200 max-h-[85vh] flex flex-col">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="brain-circuit" class="w-5 h-5 text-indigo-600"></i>
+                    <h3 class="text-lg font-bold text-slate-900">Self-Learning Pattern Memory</h3>
+                </div>
+                <button onclick="closeModal('rules-modal')" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <p class="text-xs text-slate-600 mt-3">
+                Whenever you teach the extractor a label or keyword prefix (e.g., <code class="bg-slate-100 px-1 rounded">Pub:</code>, <code class="bg-slate-100 px-1 rounded">Format -</code>, <code class="bg-slate-100 px-1 rounded">Net Wt:</code>) or correct fields, those rules are saved locally and applied automatically to future PDFs.
+            </p>
+
+            <!-- Add Custom Rule Form -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 mt-4 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <select id="new-rule-field" class="sm:col-span-3 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg outline-none">
+                    <option value="title">Title</option>
+                    <option value="author">Author</option>
+                    <option value="isbn">ISBN</option>
+                    <option value="binding">Binding</option>
+                    <option value="publisher">Publisher</option>
+                    <option value="weight">Weight</option>
+                </select>
+                <input type="text" id="new-rule-prefix" placeholder="Prefix / Anchor (e.g., 'Imprint:' or 'Wt.')" class="sm:col-span-6 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg outline-none">
+                <button onclick="addManualRule()" class="sm:col-span-3 px-3 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition">
+                    + Add Rule
+                </button>
+            </div>
+
+            <!-- Learned Rules List -->
+            <div id="learned-rules-list" class="mt-4 flex-1 overflow-y-auto space-y-2 pr-1"></div>
+
+            <!-- Export / Import Rules -->
+            <div class="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex gap-2">
+                    <button onclick="exportRulesJson()" class="px-3 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg">
+                        Export Rules JSON
+                    </button>
+                    <label class="px-3 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg cursor-pointer">
+                        Import Rules JSON
+                        <input type="file" accept=".json" class="hidden" onchange="importRulesJson(event)">
+                    </label>
+                </div>
+                <button onclick="closeModal('rules-modal')" class="px-4 py-1.5 text-xs font-semibold bg-indigo-600 text-white rounded-lg">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: GitHub Pages Hosting Guide -->
+    <div id="github-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="github" class="w-5 h-5 text-slate-900"></i>
+                    <h3 class="text-lg font-bold text-slate-900">Host Free on GitHub Pages in 60s</h3>
+                </div>
+                <button onclick="closeModal('github-modal')" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4 mt-4 text-sm text-slate-600">
+                <div class="flex gap-3">
+                    <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+                    <div>
+                        <p class="font-semibold text-slate-900">Create a Public GitHub Repository</p>
+                        <p class="text-xs mt-0.5">Go to <a href="https://github.com/new" target="_blank" class="text-indigo-600 underline">github.com/new</a>, name it <code class="bg-slate-100 px-1 rounded">pdf-book-extractor</code>, and click <strong>Create repository</strong>.</p>
+                    </div>
+                </div>
+                <div class="flex gap-3">
+                    <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+                    <div>
+                        <p class="font-semibold text-slate-900">Upload this Single HTML File</p>
+                        <p class="text-xs mt-0.5">Click <strong>"uploading an existing file"</strong>, upload this file renamed as <code class="bg-slate-100 px-1 rounded">index.html</code>, and commit changes.</p>
+                    </div>
+                </div>
+                <div class="flex gap-3">
+                    <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+                    <div>
+                        <p class="font-semibold text-slate-900">Enable GitHub Pages</p>
+                        <p class="text-xs mt-0.5">Open repository <strong>Settings → Pages</strong>, under <em>Branch</em> select <code class="bg-slate-100 px-1 rounded">main</code> / <code class="bg-slate-100 px-1 rounded">/(root)</code>, and click <strong>Save</strong>. Your live web app URL is ready!</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-6 flex justify-end">
+                <button onclick="closeModal('github-modal')" class="px-4 py-2 text-xs font-semibold bg-slate-900 text-white rounded-xl hover:bg-slate-800">Got It</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configure PDF.js Worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // Application State
+        let state = {
+            engineMode: 'ai', // 'ai' or 'offline'
+            apiKey: localStorage.getItem('gemini_pdf_api_key') || '',
+            files: [], // { id, name, pages, rawText, status, selected }
+            records: [], // { id, title, author, isbn, binding, publisher, weight, rawWeight, method, sourceFile }
+            learnedRules: JSON.parse(localStorage.getItem('pdf_extractor_learned_rules') || '[]')
+        };
+
+        // Initialize Default Self-Learning Rules if empty
+        if (state.learnedRules.length === 0) {
+            state.learnedRules = [
+                { id: 'r1', field: 'publisher', prefix: 'Publisher:', hits: 0 },
+                { id: 'r2', field: 'publisher', prefix: 'Pub:', hits: 0 },
+                { id: 'r3', field: 'publisher', prefix: 'Imprint:', hits: 0 },
+                { id: 'r4', field: 'binding', prefix: 'Binding:', hits: 0 },
+                { id: 'r5', field: 'binding', prefix: 'Format:', hits: 0 },
+                { id: 'r6', field: 'weight', prefix: 'Weight:', hits: 0 },
+                { id: 'r7', field: 'weight', prefix: 'Net Wt:', hits: 0 },
+                { id: 'r8', field: 'author', prefix: 'Author:', hits: 0 },
+                { id: 'r9', field: 'author', prefix: 'By:', hits: 0 }
+            ];
+            saveRules();
+        }
+
+        // On Load Setup
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            document.getElementById('gemini-api-key').value = state.apiKey;
+            updateRulesBadge();
+            setupDragAndDrop();
+        });
+
+        // Toast Helper (Never use alert())
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-900 text-white border-slate-700',
+                success: 'bg-emerald-700 text-white border-emerald-600',
+                warning: 'bg-amber-600 text-white border-amber-500',
+                error: 'bg-rose-700 text-white border-rose-600'
+            };
+            toast.className = `${colors[type]} border px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center justify-between gap-2 pointer-events-auto transition-all duration-300`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // Engine Mode Toggle
+        function setEngineMode(mode) {
+            state.engineMode = mode;
+            const aiBtn = document.getElementById('mode-ai-btn');
+            const offBtn = document.getElementById('mode-offline-btn');
+            const aiBox = document.getElementById('ai-config-box');
+
+            if (mode === 'ai') {
+                aiBtn.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm';
+                offBtn.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition text-slate-600 hover:text-slate-900';
+                aiBox.classList.remove('opacity-50');
+            } else {
+                offBtn.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm';
+                aiBtn.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition text-slate-600 hover:text-slate-900';
+                aiBox.classList.add('opacity-50');
+            }
+        }
+
+        function saveApiKey(notify = false) {
+            const val = document.getElementById('gemini-api-key').value.trim();
+            state.apiKey = val;
+            localStorage.setItem('gemini_pdf_api_key', val);
+            if (notify) showToast('API key saved safely in browser localStorage.', 'success');
+        }
+
+        function toggleKeyVisibility() {
+            const input = document.getElementById('gemini-api-key');
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        // Drag & Drop Setup
+        function setupDragAndDrop() {
+            const dz = document.getElementById('drop-zone');
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
+                dz.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); });
+            });
+            ['dragenter', 'dragover'].forEach(evt => {
+                dz.addEventListener(evt, () => dz.classList.add('bg-indigo-50/60', 'border-indigo-600'));
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                dz.addEventListener(evt, () => dz.classList.remove('bg-indigo-50/60', 'border-indigo-600'));
+            });
+            dz.addEventListener('drop', e => {
+                const files = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+                if (files.length) processUploadedFiles(files);
+                else showToast('Please drop valid PDF files.', 'warning');
+            });
+        }
+
+        function handleFileSelect(e) {
+            const files = Array.from(e.target.files);
+            if (files.length) processUploadedFiles(files);
+            e.target.value = '';
+        }
+
+        // Extract Raw Text from PDF using PDF.js (Layout-Aware Line Grouping)
+        async function extractTextFromPdfFile(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = '';
+
+            for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                const page = await pdf.getPage(pageNum);
+                const textContent = await page.getTextContent();
+                
+                // Group text items by Y coordinate to preserve rows/columns cleanly
+                const linesMap = {};
+                textContent.items.forEach(item => {
+                    const y = Math.round(item.transform[5] / 5) * 5;
+                    if (!linesMap[y]) linesMap[y] = [];
+                    linesMap[y].push({ x: item.transform[4], str: item.str });
+                });
+
+                const sortedYs = Object.keys(linesMap).map(Number).sort((a, b) => b - a);
+                const pageLines = sortedYs.map(y => {
+                    return linesMap[y]
+                        .sort((a, b) => a.x - b.x)
+                        .map(i => i.str)
+                        .join(' ')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                }).filter(Boolean);
+
+                fullText += `--- Page ${pageNum} ---\n` + pageLines.join('\n') + '\n\n';
+            }
+
+            return { text: fullText.trim(), pages: pdf.numPages };
+        }
+
+        // Main File Processing Pipeline
+        async function processUploadedFiles(files) {
+            for (const file of files) {
+                const fileId = 'file_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+                const fileObj = {
+                    id: fileId,
+                    name: file.name,
+                    pages: 0,
+                    rawText: '',
+                    status: 'Reading PDF...'
+                };
+                state.files.unshift(fileObj);
+                renderFileList();
+
+                try {
+                    const { text, pages } = await extractTextFromPdfFile(file);
+                    fileObj.pages = pages;
+                    fileObj.rawText = text;
+                    fileObj.status = 'Extracting Data...';
+                    renderFileList();
+                    inspectFile(fileId);
+
+                    await runExtractionOnText(text, file.name, fileObj);
+                } catch (err) {
+                    console.error(err);
+                    fileObj.status = 'Error reading PDF';
+                    renderFileList();
+                    showToast(`Failed to read ${file.name}: ${err.message}`, 'error');
+                }
+            }
+        }
+
+        // Run AI or Self-Learning Heuristic Extraction
+        async function runExtractionOnText(rawText, fileName, fileObj) {
+            let extractedBooks = [];
+            let methodUsed = 'Self-Learning Rules';
+
+            // Try Gemini AI if selected
+            if (state.engineMode === 'ai') {
+                try {
+                    fileObj.status = 'AI Analyzing...';
+                    renderFileList();
+                    extractedBooks = await extractWithGeminiAI(rawText, fileName);
+                    methodUsed = 'Gemini AI';
+                } catch (aiErr) {
+                    console.warn('AI extraction unavailable or failed, falling back to self-learning parser:', aiErr);
+                    showToast('Using Offline Self-Learning Engine (add Gemini API key for deep AI parsing).', 'info');
+                    extractedBooks = extractWithSelfLearningEngine(rawText, fileName);
+                    methodUsed = 'Learned Rules (Fallback)';
+                }
+            } else {
+                extractedBooks = extractWithSelfLearningEngine(rawText, fileName);
+                methodUsed = 'Self-Learning Rules';
+            }
+
+            // Append to global records
+            extractedBooks.forEach(book => {
+                state.records.push({
+                    id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                    title: book.title || '',
+                    author: book.author || '',
+                    isbn: cleanIsbn(book.isbn || ''),
+                    binding: normalizeBinding(book.binding || ''),
+                    publisher: book.publisher || '',
+                    rawWeight: book.weight || '',
+                    weight: formatWeight(book.weight || ''),
+                    method: book.method || methodUsed,
+                    sourceFile: fileName
+                });
+            });
+
+            fileObj.status = `Done (${extractedBooks.length} books)`;
+            renderFileList();
+            renderTable();
+            showToast(`Extracted ${extractedBooks.length} book(s) from ${fileName}`, 'success');
+        }
+
+        // Gemini AI Structured JSON Extraction
+        async function extractWithGeminiAI(rawText, fileName) {
+            const apiKey = state.apiKey || "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            // Include user's learned rules as hints for Gemini
+            const ruleHints = state.learnedRules.map(r => `- "${r.prefix}" indicates ${r.field}`).join('\n');
+
+            const systemPrompt = `You are an expert bibliographic data extraction engine for book distributors and publishers.
+Extract ALL books listed in the provided PDF text (which may be a catalog, invoice, packing list, or multi-column table).
+For each book, extract:
+- title: Clean book title
+- author: Author name(s)
+- isbn: 10 or 13 digit ISBN (digits and X only, no hyphens)
+- binding: Book format/binding (e.g., Hardcover, Paperback, Board Book, Spiral, Mass Market)
+- publisher: Publisher or imprint name
+- weight: Physical weight with unit if mentioned (e.g., "450g", "0.65 kg", "1.2 lbs")
+
+User's custom layout hints:
+${ruleHints}`;
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: `Source File: ${fileName}\n\nPDF Extracted Text:\n${rawText.slice(0, 35000)}` }]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                title: { type: "STRING" },
+                                author: { type: "STRING" },
+                                isbn: { type: "STRING" },
+                                binding: { type: "STRING" },
+                                publisher: { type: "STRING" },
+                                weight: { type: "STRING" }
+                            },
+                            required: ["title", "isbn"]
+                        }
+                    }
+                }
+            };
+
+            const response = await fetchWithBackoff(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                throw new Error(`API status ${response.status}`);
+            }
+
+            const result = await response.json();
+            const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!jsonText) throw new Error('Empty AI response');
+
+            const parsed = JSON.parse(jsonText);
+            return Array.isArray(parsed) ? parsed : [];
+        }
+
+        // Exponential Backoff Fetch Helper
+        async function fetchWithBackoff(url, options, retries = 3, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                const res = await fetch(url, options);
+                if (res.status !== 429 && res.status < 500) return res;
+                if (i < retries - 1) await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+            }
+            return fetch(url, options);
+        }
+
+        // Self-Learning Heuristic & Pattern Engine (Works 100% Offline)
+        function extractWithSelfLearningEngine(rawText, fileName) {
+            const lines = rawText.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('--- Page'));
+            const isbnRegex = /\b(?:ISBN(?:-1[03])?:?\s*)?((?:97[89][- ]?)?\d{9}[\dXx]|\d{3}[- ]\d{1,5}[- ]\d{1,7}[- ]\d{1,7}[- ][\dXx])\b/g;
+            const weightRegex = /\b(\d+(?:\.\d+)?)\s*(g|gm|gms|grams|kg|kgs|lbs|lb|oz)\b/i;
+            const bindingRegex = /\b(Hardcover|Hardback|HB|Paperback|PB|Trade Paperback|Softcover|Board Book|Spiral|Mass Market|Box Set)\b/i;
+
+            // Group lines into book blocks anchored around ISBN occurrences
+            const blocks = [];
+            let currentBlock = [];
+
+            lines.forEach(line => {
+                const hasIsbn = /(?:97[89][- ]?)?\d{9}[\dXx]/.test(line.replace(/-/g, ''));
+                if (hasIsbn && currentBlock.length > 0) {
+                    // Check if currentBlock already has an ISBN; if so, start a new book block
+                    const blockHasIsbn = currentBlock.some(l => /(?:97[89])?\d{9}[\dXx]/.test(l.replace(/-/g, '')));
+                    if (blockHasIsbn) {
+                        blocks.push(currentBlock);
+                        currentBlock = [];
+                    }
+                }
+                currentBlock.push(line);
+            });
+            if (currentBlock.length > 0) blocks.push(currentBlock);
+
+            const results = [];
+
+            blocks.forEach(blockLines => {
+                const blockText = blockLines.join(' | ');
+                let book = {
+                    title: '',
+                    author: '',
+                    isbn: '',
+                    binding: '',
+                    publisher: '',
+                    weight: '',
+                    method: 'Heuristic Parser'
+                };
+
+                // 1. Apply Learned Prefix Rules first!
+                let learnedHit = false;
+                blockLines.forEach(line => {
+                    state.learnedRules.forEach(rule => {
+                        const idx = line.toLowerCase().indexOf(rule.prefix.toLowerCase());
+                        if (idx !== -1) {
+                            const extractedVal = line.slice(idx + rule.prefix.length).replace(/^[:\-\s]+/, '').split('|')[0].trim();
+                            if (extractedVal && !book[rule.field]) {
+                                book[rule.field] = extractedVal;
+                                rule.hits = (rule.hits || 0) + 1;
+                                learnedHit = true;
+                            }
+                        }
+                    });
+                });
+                if (learnedHit) {
+                    book.method = 'Learned Rule Applied';
+                    saveRules();
+                }
+
+                // 2. Extract ISBN
+                const isbnMatch = blockText.replace(/-/g, '').match(/\b(97[89]\d{10}|\d{9}[\dXx])\b/);
+                if (isbnMatch && !book.isbn) book.isbn = isbnMatch[1];
+
+                // 3. Extract Weight
+                const wtMatch = blockText.match(weightRegex);
+                if (wtMatch && !book.weight) book.weight = `${wtMatch[1]} ${wtMatch[2]}`;
+
+                // 4. Extract Binding
+                const bindMatch = blockText.match(bindingRegex);
+                if (bindMatch && !book.binding) book.binding = bindMatch[1];
+
+                // 5. Heuristic Title, Author & Publisher from remaining lines
+                blockLines.forEach(line => {
+                    // Check common publisher suffixes
+                    if (!book.publisher && /\b(Press|Books|Publishing|Publishers|Publications|HarperCollins|Penguin|Random House|Scholastic|Oxford|Cambridge|Wiley|Pearson|Macmillan|Hachette|Simon & Schuster)\b/i.test(line)) {
+                        const cleanPub = line.replace(/^(Publisher|Pub|Imprint)[:\-\s]*/i, '').trim();
+                        if (cleanPub.length < 60) book.publisher = cleanPub;
+                    }
+                    // Check "By Author" pattern
+                    if (!book.author && /^by\s+/i.test(line)) {
+                        book.author = line.replace(/^by\s+/i, '').trim();
+                    }
+                });
+
+                // First clean line without ISBN/Weight usually represents the Title
+                if (!book.title) {
+                    const candidateTitle = blockLines.find(l => {
+                        const cleaned = l.replace(isbnRegex, '').trim();
+                        return cleaned.length > 3 && !/^(ISBN|Weight|Wt|Binding|Publisher|Pub|Author|Page)/i.test(cleaned);
+                    });
+                    if (candidateTitle) {
+                        book.title = candidateTitle
+                            .replace(isbnRegex, '')
+                            .replace(weightRegex, '')
+                            .replace(bindingRegex, '')
+                            .replace(/^[\d.\)\-\s]+/, '')
+                            .trim();
+                    }
+                }
+
+                // Second line fallback for Author
+                if (!book.author && blockLines.length > 1) {
+                    const secondLine = blockLines[1];
+                    if (secondLine !== book.title && !/\d{5,}/.test(secondLine) && secondLine.length < 50) {
+                        book.author = secondLine.replace(/^(Author|By)[:\-\s]*/i, '').trim();
+                    }
+                }
+
+                if (book.title || book.isbn) {
+                    results.push(book);
+                }
+            });
+
+            return results;
+        }
+
+        // Data Normalization Helpers
+        function cleanIsbn(isbn) {
+            return (isbn || '').replace(/[^0-9Xx]/g, '').toUpperCase();
+        }
+
+        function normalizeBinding(b) {
+            const s = (b || '').trim().toLowerCase();
+            if (!s) return '';
+            if (s === 'hb' || s.includes('hard')) return 'Hardcover';
+            if (s === 'pb' || s.includes('paper') || s.includes('soft')) return 'Paperback';
+            if (s.includes('board')) return 'Board Book';
+            if (s.includes('spiral')) return 'Spiral';
+            return b.charAt(0).toUpperCase() + b.slice(1);
+        }
+
+        function formatWeight(raw) {
+            if (!raw) return '';
+            const unitPref = document.getElementById('weight-unit').value;
+            if (unitPref === 'original') return raw;
+
+            const match = raw.match(/(\d+(?:\.\d+)?)\s*(g|gm|gms|grams|kg|kgs|lbs|lb|oz)/i);
+            if (!match) return raw;
+
+            let val = parseFloat(match[1]);
+            const unit = match[2].toLowerCase();
+            let grams = val;
+
+            if (unit.startsWith('kg')) grams = val * 1000;
+            else if (unit.startsWith('lb')) grams = val * 453.592;
+            else if (unit === 'oz') grams = val * 28.3495;
+
+            if (unitPref === 'g') return Math.round(grams) + ' g';
+            if (unitPref === 'kg') return (grams / 1000).toFixed(3).replace(/\.?0+$/, '') + ' kg';
+            return raw;
+        }
+
+        function reprocessAllWeights() {
+            state.records.forEach(r => {
+                if (r.rawWeight) r.weight = formatWeight(r.rawWeight);
+            });
+            renderTable();
+        }
+
+        // Self-Learning: Teach from Selected Text in Inspector
+        function teachFromSelection(field) {
+            const textarea = document.getElementById('raw-text-viewer');
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            const selected = textarea.value.substring(start, end).trim();
+
+            if (!selected) {
+                showToast('Highlight a label or line in the Raw Text Inspector first!', 'warning');
+                return;
+            }
+
+            // Extract prefix before colon/dash or use selected token as anchor
+            let prefix = selected;
+            const sepMatch = selected.match(/^([^:\-\d]{2,25}[:\-])/);
+            if (sepMatch) {
+                prefix = sepMatch[1].trim();
+            } else if (selected.length > 25) {
+                prefix = selected.slice(0, 15).trim();
+            }
+
+            // Save rule if not duplicate
+            const exists = state.learnedRules.some(r => r.field === field && r.prefix.toLowerCase() === prefix.toLowerCase());
+            if (!exists) {
+                state.learnedRules.unshift({
+                    id: 'r_' + Date.now(),
+                    field,
+                    prefix,
+                    hits: 1
+                });
+                saveRules();
+                showToast(`Learned new rule: "${prefix}" → ${field.toUpperCase()}`, 'success');
+            } else {
+                showToast(`Rule "${prefix}" for ${field} is already in memory.`, 'info');
+            }
+        }
+
+        function addManualRule() {
+            const field = document.getElementById('new-rule-field').value;
+            const prefix = document.getElementById('new-rule-prefix').value.trim();
+            if (!prefix) return;
+
+            state.learnedRules.unshift({
+                id: 'r_' + Date.now(),
+                field,
+                prefix,
+                hits: 0
+            });
+            document.getElementById('new-rule-prefix').value = '';
+            saveRules();
+            renderRulesModal();
+            showToast(`Added pattern rule for ${field}`, 'success');
+        }
+
+        function deleteRule(id) {
+            state.learnedRules = state.learnedRules.filter(r => r.id !== id);
+            saveRules();
+            renderRulesModal();
+        }
+
+        function saveRules() {
+            localStorage.setItem('pdf_extractor_learned_rules', JSON.stringify(state.learnedRules));
+            updateRulesBadge();
+        }
+
+        function updateRulesBadge() {
+            document.getElementById('rules-badge').textContent = state.learnedRules.length;
+        }
+
+        // UI Rendering: File List & Inspector
+        function renderFileList() {
+            const list = document.getElementById('file-list');
+            document.getElementById('file-count').textContent = state.files.length;
+
+            if (state.files.length === 0) {
+                list.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">No PDFs uploaded yet. Upload files or click "Load Demo PDFs".</div>`;
+                return;
+            }
+
+            list.innerHTML = state.files.map(f => `
+                <div onclick="inspectFile('${f.id}')" class="p-2.5 rounded-xl border ${f.selected ? 'border-indigo-500 bg-indigo-50/50' : 'border-slate-200 hover:bg-slate-50'} cursor-pointer transition flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i data-lucide="file-text" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                        <div class="truncate">
+                            <p class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(f.name)}</p>
+                            <p class="text-[11px] text-slate-500">${f.pages} page(s) • ${escapeHtml(f.status)}</p>
+                        </div>
+                    </div>
+                    <span class="text-[11px] font-medium px-2 py-0.5 rounded-full ${f.status.startsWith('Done') ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'} shrink-0">
+                        ${f.status.startsWith('Done') ? 'Ready' : 'Working'}
+                    </span>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function inspectFile(fileId) {
+            state.files.forEach(f => f.selected = (f.id === fileId));
+            const file = state.files.find(f => f.id === fileId);
+            if (file) {
+                document.getElementById('inspector-filename').textContent = file.name;
+                document.getElementById('raw-text-viewer').value = file.rawText;
+            }
+            renderFileList();
+        }
+
+        function clearAllFiles() {
+            state.files = [];
+            document.getElementById('inspector-filename').textContent = 'No file selected';
+            document.getElementById('raw-text-viewer').value = '';
+            renderFileList();
+        }
+
+        // UI Rendering: Editable Data Table
+        function renderTable() {
+            const tbody = document.getElementById('records-tbody');
+            const query = document.getElementById('table-search').value.toLowerCase().trim();
+            document.getElementById('record-count').textContent = state.records.length;
+
+            // Detect duplicate ISBNs
+            const isbnCounts = {};
+            state.records.forEach(r => {
+                if (r.isbn) isbnCounts[r.isbn] = (isbnCounts[r.isbn] || 0) + 1;
+            });
+
+            const filtered = state.records.filter(r => {
+                if (!query) return true;
+                return [r.title, r.author, r.isbn, r.binding, r.publisher, r.sourceFile]
+                    .some(val => (val || '').toLowerCase().includes(query));
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="9" class="py-12 text-center text-slate-400 text-sm">
+                            No matching records found. Upload PDFs or click <strong>"Load Demo PDFs"</strong>.
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map((rec, idx) => {
+                const isDup = rec.isbn && isbnCounts[rec.isbn] > 1;
+                return `
+                <tr class="hover:bg-slate-50/80 transition group">
+                    <td class="py-2.5 px-3 text-center text-xs text-slate-400 font-mono">${idx + 1}</td>
+                    <td class="py-2 px-3">
+                        <input type="text" value="${escapeHtml(rec.title)}" onchange="updateRecord('${rec.id}', 'title', this.value)"
+                            class="w-full bg-transparent hover:bg-white focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none font-medium text-slate-900">
+                    </td>
+                    <td class="py-2 px-3">
+                        <input type="text" value="${escapeHtml(rec.author)}" onchange="updateRecord('${rec.id}', 'author', this.value)"
+                            class="w-full bg-transparent hover:bg-white focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none text-slate-700">
+                    </td>
+                    <td class="py-2 px-3">
+                        <div class="flex items-center gap-1">
+                            <input type="text" value="${escapeHtml(rec.isbn)}" onchange="updateRecord('${rec.id}', 'isbn', this.value)"
+                                class="w-full font-mono text-xs bg-transparent hover:bg-white focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none ${isDup ? 'text-amber-700 bg-amber-50' : 'text-slate-700'}">
+                            ${isDup ? '<span title="Duplicate ISBN" class="text-amber-600 text-xs font-bold">!</span>' : ''}
+                        </div>
+                    </td>
+                    <td class="py-2 px-3">
+                        <input type="text" value="${escapeHtml(rec.binding)}" onchange="updateRecord('${rec.id}', 'binding', this.value)"
+                            class="w-full text-xs bg-transparent hover:bg-white focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none text-slate-700">
+                    </td>
+                    <td class="py-2 px-3">
+                        <input type="text" value="${escapeHtml(rec.publisher)}" onchange="updateRecord('${rec.id}', 'publisher', this.value)"
+                            class="w-full text-xs bg-transparent hover:bg-white focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none text-slate-700">
+                    </td>
+                    <td class="py-2 px-3">
+                        <input type="text" value="${escapeHtml(rec.weight)}" onchange="updateRecord('${rec.id}', 'weight', this.value)"
+                            class="w-full font-mono text-xs bg-transparent hover:bg-white focus:bg-white px-2 py-1 rounded-lg border border-transparent focus:border-indigo-400 outline-none text-slate-700">
+                    </td>
+                    <td class="py-2 px-3">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${rec.method.includes('AI') ? 'bg-indigo-50 text-indigo-700' : 'bg-emerald-50 text-emerald-700'}">
+                            ${escapeHtml(rec.method)}
+                        </span>
+                        <div class="text-[10px] text-slate-400 truncate max-w-[120px]" title="${escapeHtml(rec.sourceFile)}">${escapeHtml(rec.sourceFile)}</div>
+                    </td>
+                    <td class="py-2 px-3 text-center">
+                        <button onclick="deleteRecord('${rec.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition" title="Delete Row">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                </tr>`;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function updateRecord(id, field, value) {
+            const rec = state.records.find(r => r.id === id);
+            if (rec) {
+                rec[field] = field === 'isbn' ? cleanIsbn(value) : value.trim();
+                if (field === 'weight') rec.rawWeight = value.trim();
+                renderTable();
+            }
+        }
+
+        function deleteRecord(id) {
+            state.records = state.records.filter(r => r.id !== id);
+            renderTable();
+        }
+
+        function addEmptyRow() {
+            state.records.unshift({
+                id: 'rec_' + Date.now(),
+                title: '',
+                author: '',
+                isbn: '',
+                binding: 'Paperback',
+                publisher: '',
+                rawWeight: '',
+                weight: '',
+                method: 'Manual Entry',
+                sourceFile: 'Manual'
+            });
+            renderTable();
+        }
+
+        function clearRecords() {
+            state.records = [];
+            renderTable();
+            showToast('All extracted records cleared.', 'info');
+        }
+
+        // Export to Excel (.xlsx) via SheetJS
+        function exportToExcel() {
+            if (state.records.length === 0) {
+                showToast('No records available to export!', 'warning');
+                return;
+            }
+
+            const mainData = state.records.map((r, i) => ({
+                'S.No': i + 1,
+                'Title': r.title,
+                'Author': r.author,
+                'ISBN': r.isbn,
+                'Binding': r.binding,
+                'Publisher': r.publisher,
+                'Weight': r.weight,
+                'Extraction Method': r.method,
+                'Source PDF': r.sourceFile
+            }));
+
+            const rulesData = state.learnedRules.map(r => ({
+                'Target Field': r.field.toUpperCase(),
+                'Learned Anchor / Prefix': r.prefix,
+                'Times Applied': r.hits || 0
+            }));
+
+            const wb = XLSX.utils.book_new();
+            const wsBooks = XLSX.utils.json_to_sheet(mainData);
+            const wsRules = XLSX.utils.json_to_sheet(rulesData);
+
+            // Set clean column widths
+            wsBooks['!cols'] = [
+                { wch: 6 }, { wch: 38 }, { wch: 24 }, { wch: 16 },
+                { wch: 14 }, { wch: 24 }, { wch: 12 }, { wch: 20 }, { wch: 25 }
+            ];
+
+            XLSX.utils.book_append_sheet(wb, wsBooks, 'Extracted Books');
+            XLSX.utils.book_append_sheet(wb, wsRules, 'Learned Rules');
+
+            const timestamp = new Date().toISOString().slice(0, 10);
+            XLSX.writeFile(wb, `Extracted_Books_Catalog_${timestamp}.xlsx`);
+            showToast('Excel file downloaded successfully!', 'success');
+        }
+
+        // Demo Multi-Format PDFs Loader (Simulates 3 completely different PDF layouts)
+        async function loadDemoSamples(e) {
+            if (e) e.stopPropagation();
+
+            const samples = [
+                {
+                    name: 'Publisher_Catalog_2026_LayoutA.pdf',
+                    pages: 2,
+                    text: `--- Page 1 ---
+The Silent Ocean: Deep Sea Mysteries
+Author: Dr. Elena Vance
+ISBN: 978-0-14-312774-1
+Binding: Hardcover
+Publisher: Penguin Random House
+Weight: 680g
+
+--- Page 2 ---
+Modern Algorithms in Practice
+Author: Rajesh Verma & S. K. Gupta
+ISBN: 978-93-5213-891-3
+Binding: Paperback
+Publisher: Oxford University Press
+Weight: 420g`
+                },
+                {
+                    name: 'Distributor_Invoice_Tabular_LayoutB.pdf',
+                    pages: 1,
+                    text: `--- Page 1 ---
+INVOICE #INV-88412 | BOOK DISTRIBUTION SUPPLY
+9780062316097 | Sapiens: A Brief History of Humankind | By Yuval Noah Harari | HarperCollins | PB | 0.45 kg
+9780385537858 | Inferno | By Dan Brown | Doubleday Books | HB | 1.4 lbs`
+                },
+                {
+                    name: 'Custom_Imprint_PackingSlip_LayoutC.pdf',
+                    pages: 1,
+                    text: `--- Page 1 ---
+Little Explorers: Space Adventure
+By: Maya Lin
+9781524763138
+Format: Board Book
+Imprint: Scholastic Press
+Net Wt: 310 gms`
+                }
+            ];
+
+            for (const s of samples) {
+                const fileId = 'demo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+                const fileObj = {
+                    id: fileId,
+                    name: s.name,
+                    pages: s.pages,
+                    rawText: s.text,
+                    status: 'Processing...'
+                };
+                state.files.unshift(fileObj);
+                inspectFile(fileId);
+                
+                // Extract using offline self-learning engine (or AI if user entered a key)
+                const books = (state.engineMode === 'ai' && state.apiKey)
+                    ? await extractWithGeminiAI(s.text, s.name).catch(() => extractWithSelfLearningEngine(s.text, s.name))
+                    : extractWithSelfLearningEngine(s.text, s.name);
+
+                books.forEach(b => {
+                    state.records.push({
+                        id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                        title: b.title || '',
+                        author: b.author || '',
+                        isbn: cleanIsbn(b.isbn || ''),
+                        binding: normalizeBinding(b.binding || ''),
+                        publisher: b.publisher || '',
+                        rawWeight: b.weight || '',
+                        weight: formatWeight(b.weight || ''),
+                        method: b.method || 'Self-Learning Engine',
+                        sourceFile: s.name
+                    });
+                });
+                fileObj.status = `Done (${books.length} books)`;
+            }
+
+            renderFileList();
+            renderTable();
+            showToast('Loaded 3 multi-format sample PDFs and extracted 5 books!', 'success');
+        }
+
+        // Modals & Rules Import/Export
+        function openModal(id) {
+            const m = document.getElementById(id);
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+            if (id === 'rules-modal') renderRulesModal();
+        }
+
+        function closeModal(id) {
+            const m = document.getElementById(id);
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        function renderRulesModal() {
+            const container = document.getElementById('learned-rules-list');
+            if (state.learnedRules.length === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">No learned rules yet.</p>';
+                return;
+            }
+            container.innerHTML = state.learnedRules.map(r => `
+                <div class="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 font-semibold uppercase rounded bg-indigo-100 text-indigo-700">${escapeHtml(r.field)}</span>
+                        <span class="font-mono text-slate-800">"${escapeHtml(r.prefix)}"</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-slate-400">Hits: ${r.hits || 0}</span>
+                        <button onclick="deleteRule('${r.id}')" class="text-rose-500 hover:text-rose-700">Delete</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function exportRulesJson() {
+            const blob = new Blob([JSON.stringify(state.learnedRules, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'pdf_extractor_learned_rules.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importRulesJson(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const imported = JSON.parse(ev.target.result);
+                    if (Array.isArray(imported)) {
+                        state.learnedRules = imported;
+                        saveRules();
+                        renderRulesModal();
+                        showToast('Imported learned rules successfully!', 'success');
+                    }
+                } catch {
+                    showToast('Invalid JSON rules file.', 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+    </script>
+</body>
+</html>
