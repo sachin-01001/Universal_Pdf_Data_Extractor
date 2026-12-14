@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal Book Catalog & Amazon Enrichment Studio (v6)</title>
+  <title>Universal Book Catalog & Amazon Enrichment Studio (v7)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
@@ -174,6 +174,10 @@
     }
     .btn:hover { background: var(--accent-hover); color: #fff; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
     .btn-secondary {
       background: var(--bg);
       color: var(--text);
@@ -199,6 +203,70 @@
       font-size: 0.85rem;
       color: var(--text);
       cursor: pointer;
+    }
+
+    /* Column Arrangement Drawer */
+    .col-manager {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .col-manager-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .col-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .col-pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+    }
+    .col-pill.disabled-col {
+      opacity: 0.55;
+      border-style: dashed;
+    }
+    .col-pill input[type="checkbox"] {
+      cursor: pointer;
+      margin: 0;
+    }
+    .col-order-num {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--bg);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .col-move-btn {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      line-height: 1.2;
+    }
+    .col-move-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
     }
 
     /* Live Progress Bar Panel */
@@ -338,7 +406,7 @@
 </head>
 <body>
   <header>
-    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v6 Per-Section Site</span></h1>
+    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v7 Custom Columns</span></h1>
     <div style="display:flex; gap:10px; align-items:center;">
       <span class="status-pill" id="serverStatus">
         <span class="dot" id="serverDot"></span>
@@ -385,9 +453,27 @@
       <div class="row-actions">
         <button class="btn" id="runAllBtn" onclick="runUnifiedPipeline(false)">🚀 Run All Queued Tasks</button>
         <button class="btn btn-warn" id="resumeBtn" onclick="runUnifiedPipeline(true)">⏯️ Resume From Checkpoint</button>
-        <button class="btn btn-success" onclick="exportExcel()">📥 Export Final Excel (.xlsx)</button>
+        <button class="btn btn-success" onclick="exportExcel()">📥 Export Selected Columns (.xlsx)</button>
         <button class="btn btn-danger" onclick="clearAllDataAndCheckpoint()">Reset All & Checkpoint</button>
       </div>
+    </div>
+
+    <!-- Column Arrangement & Selection Manager -->
+    <div class="col-manager">
+      <div class="col-manager-top">
+        <div>
+          <strong>Column Arrangement & Export Layout:</strong>
+          <span class="badge" id="activeColsBadge">0 / 12 Columns Selected</span>
+          <span style="font-size:0.78rem; color:var(--muted); margin-left:6px;">Tick/untick columns and use ← / → to place Sales Rank or any column in any position (e.g., 4th or 6th).</span>
+        </div>
+        <div class="row-actions">
+          <button class="btn btn-secondary btn-sm" onclick="selectAllColumns(true)">Select All</button>
+          <button class="btn btn-secondary btn-sm" onclick="placeSalesRankAtPosition(4)">Sales Rank @ #4</button>
+          <button class="btn btn-secondary btn-sm" onclick="placeSalesRankAtPosition(6)">Sales Rank @ #6</button>
+          <button class="btn btn-secondary btn-sm" onclick="resetColumnLayout()">Reset Order</button>
+        </div>
+      </div>
+      <div class="col-chips" id="columnManagerList"></div>
     </div>
 
     <!-- 4 Input Modules -->
@@ -509,7 +595,7 @@
     </div>
 
     <!-- Live Activity Log -->
-    <div class="log-box" id="logBox">Ready. v6 lets you pick amazon.in or amazon.com separately for PDF, ISBN, Title+Author, and Link sections.</div>
+    <div class="log-box" id="logBox">Ready. v7 lets you rearrange and choose columns (including Sales Rank position like #4 or #6) for both table view and Excel export.</div>
 
     <!-- Unified Output Table -->
     <div class="table-wrap">
@@ -523,23 +609,7 @@
       </div>
       <div class="table-scroll">
         <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Source</th>
-              <th>ISBN</th>
-              <th>Title</th>
-              <th>Author</th>
-              <th>Binding</th>
-              <th>Publisher</th>
-              <th>Weight</th>
-              <th>Pub Date</th>
-              <th>Currency</th>
-              <th>Price</th>
-              <th>Sales Rank</th>
-              <th>Site</th>
-            </tr>
-          </thead>
+          <thead id="resultsHead"></thead>
           <tbody id="resultsBody"></tbody>
         </table>
       </div>
@@ -552,9 +622,133 @@
     const STORAGE_RULES_KEY = 'book_extractor_format_rules_v2';
     const STORAGE_RECORDS_KEY = 'book_extractor_records_backup_v4';
     const STORAGE_JOB_KEY = 'book_extractor_last_job_v6';
+    const STORAGE_COLS_KEY = 'book_extractor_column_layout_v7';
 
+    const DEFAULT_COLUMNS = [
+      { key: 'source', label: 'Source', enabled: true },
+      { key: 'isbn', label: 'ISBN', enabled: true },
+      { key: 'title', label: 'Title', enabled: true },
+      { key: 'author', label: 'Author', enabled: true },
+      { key: 'binding', label: 'Binding', enabled: true },
+      { key: 'publisher', label: 'Publisher', enabled: true },
+      { key: 'weight', label: 'Weight', enabled: true },
+      { key: 'pubDate', label: 'Publication Date', enabled: true },
+      { key: 'currency', label: 'Currency', enabled: true },
+      { key: 'price', label: 'Price', enabled: true },
+      { key: 'salesRank', label: 'Sales Rank', enabled: true },
+      { key: 'site', label: 'Extracted From Site', enabled: true }
+    ];
+
+    function loadColumnLayout() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_COLS_KEY) || 'null');
+        if (Array.isArray(raw) && raw.length) {
+          const mapByKey = new Map(raw.map(c => [c.key, c]));
+          const merged = [];
+          for (const item of raw) {
+            const def = DEFAULT_COLUMNS.find(d => d.key === item.key);
+            if (def) {
+              merged.push({ key: def.key, label: def.label, enabled: item.enabled !== false });
+            }
+          }
+          for (const def of DEFAULT_COLUMNS) {
+            if (!mapByKey.has(def.key)) {
+              merged.push(Object.assign({}, def));
+            }
+          }
+          return merged;
+        }
+      } catch (e) {}
+      return DEFAULT_COLUMNS.map(d => Object.assign({}, d));
+    }
+
+    let columnLayout = loadColumnLayout();
     let records = loadBackupRecords();
     let progressPollTimer = null;
+
+    function saveColumnLayout() {
+      try {
+        localStorage.setItem(STORAGE_COLS_KEY, JSON.stringify(columnLayout));
+      } catch (e) {}
+    }
+
+    function getActiveColumns() {
+      return columnLayout.filter(c => c.enabled);
+    }
+
+    function renderColumnManager() {
+      const container = document.getElementById('columnManagerList');
+      const activeCols = getActiveColumns();
+      document.getElementById('activeColsBadge').textContent = activeCols.length + ' / ' + columnLayout.length + ' Columns Selected';
+
+      let activeRank = 0;
+      container.innerHTML = columnLayout.map((col, idx) => {
+        if (col.enabled) activeRank++;
+        const posLabel = col.enabled ? ('#' + activeRank) : 'OFF';
+        return (
+          '<div class="col-pill ' + (col.enabled ? '' : 'disabled-col') + '">' +
+          '<span class="col-order-num">' + escapeHtml(posLabel) + '</span>' +
+          '<label style="margin:0; display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--text);">' +
+          '<input type="checkbox" ' + (col.enabled ? 'checked' : '') + ' onchange="toggleColumnEnabled(' + idx + ', this.checked)" />' +
+          escapeHtml(col.label) +
+          '</label>' +
+          '<button class="col-move-btn" title="Move Left" onclick="moveColumn(' + idx + ', -1)">←</button>' +
+          '<button class="col-move-btn" title="Move Right" onclick="moveColumn(' + idx + ', 1)">→</button>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    function toggleColumnEnabled(idx, isChecked) {
+      if (!columnLayout[idx]) return;
+      columnLayout[idx].enabled = Boolean(isChecked);
+      saveColumnLayout();
+      renderColumnManager();
+      renderTable();
+    }
+
+    function moveColumn(idx, delta) {
+      const target = idx + delta;
+      if (target < 0 || target >= columnLayout.length) return;
+      const temp = columnLayout[idx];
+      columnLayout[idx] = columnLayout[target];
+      columnLayout[target] = temp;
+      saveColumnLayout();
+      renderColumnManager();
+      renderTable();
+    }
+
+    function selectAllColumns(enabled) {
+      columnLayout.forEach(c => { c.enabled = Boolean(enabled); });
+      saveColumnLayout();
+      renderColumnManager();
+      renderTable();
+    }
+
+    function resetColumnLayout() {
+      columnLayout = DEFAULT_COLUMNS.map(d => Object.assign({}, d));
+      saveColumnLayout();
+      renderColumnManager();
+      renderTable();
+    }
+
+    function placeSalesRankAtPosition(targetActivePos) {
+      const rankIdx = columnLayout.findIndex(c => c.key === 'salesRank');
+      if (rankIdx === -1) return;
+      const [rankCol] = columnLayout.splice(rankIdx, 1);
+      rankCol.enabled = true;
+
+      const enabledItems = columnLayout.filter(c => c.enabled);
+      const disabledItems = columnLayout.filter(c => !c.enabled);
+      const clampedPos = Math.max(0, Math.min(enabledItems.length, targetActivePos - 1));
+      enabledItems.splice(clampedPos, 0, rankCol);
+
+      columnLayout = enabledItems.concat(disabledItems);
+      saveColumnLayout();
+      renderColumnManager();
+      renderTable();
+      log('Moved "Sales Rank" to column #' + (clampedPos + 1) + '.', 'ok');
+    }
 
     function syncAllSectionSites(siteVal) {
       if (!siteVal) return;
@@ -652,6 +846,11 @@
 
     function getSourceLabel(r) {
       return r.source || r.sourceInput || '';
+    }
+
+    function getCellValue(r, key) {
+      if (key === 'source') return getSourceLabel(r);
+      return r[key] || '';
     }
 
     function appendUniqueRecords(newRows) {
@@ -1177,6 +1376,15 @@
     }
 
     function renderTable() {
+      const activeCols = getActiveColumns();
+      const thead = document.getElementById('resultsHead');
+      thead.innerHTML = (
+        '<tr>' +
+        '<th>#</th>' +
+        activeCols.map(c => '<th>' + escapeHtml(c.label) + '</th>').join('') +
+        '</tr>'
+      );
+
       const q = (document.getElementById('searchFilter').value || '').toLowerCase();
       const filtered = records.filter(r =>
         !q || Object.values(r).some(v => String(v || '').toLowerCase().includes(q))
@@ -1184,24 +1392,11 @@
       document.getElementById('rowCount').textContent = filtered.length;
       const tbody = document.getElementById('resultsBody');
       tbody.innerHTML = filtered.map((r, i) => {
-        const src = getSourceLabel(r);
-        return (
-          '<tr>' +
-          '<td>' + (i + 1) + '</td>' +
-          '<td title="' + escapeHtml(src) + '">' + escapeHtml(src) + '</td>' +
-          '<td>' + escapeHtml(r.isbn) + '</td>' +
-          '<td title="' + escapeHtml(r.title) + '">' + escapeHtml(r.title) + '</td>' +
-          '<td title="' + escapeHtml(r.author) + '">' + escapeHtml(r.author) + '</td>' +
-          '<td>' + escapeHtml(r.binding) + '</td>' +
-          '<td title="' + escapeHtml(r.publisher) + '">' + escapeHtml(r.publisher) + '</td>' +
-          '<td>' + escapeHtml(r.weight) + '</td>' +
-          '<td>' + escapeHtml(r.pubDate) + '</td>' +
-          '<td>' + escapeHtml(r.currency) + '</td>' +
-          '<td>' + escapeHtml(r.price) + '</td>' +
-          '<td title="' + escapeHtml(r.salesRank) + '">' + escapeHtml(r.salesRank) + '</td>' +
-          '<td>' + escapeHtml(r.site) + '</td>' +
-          '</tr>'
-        );
+        const cells = activeCols.map(c => {
+          const val = getCellValue(r, c.key);
+          return '<td title="' + escapeHtml(val) + '">' + escapeHtml(val) + '</td>';
+        }).join('');
+        return '<tr><td>' + (i + 1) + '</td>' + cells + '</tr>';
       }).join('');
     }
 
@@ -1222,29 +1417,26 @@
 
     function exportExcel() {
       if (!records.length) return alert('No rows to export yet.');
-      const formatted = records.map(r => ({
-        'ISBN': r.isbn || '',
-        'Title': r.title || '',
-        'Author': r.author || '',
-        'Binding': r.binding || '',
-        'Publisher': r.publisher || '',
-        'Weight': r.weight || '',
-        'Publication Date': r.pubDate || '',
-        'Currency': r.currency || '',
-        'Price': r.price || '',
-        'Sales Rank': r.salesRank || '',
-        'Extracted From Site': r.site || '',
-        'Source': getSourceLabel(r)
-      }));
+      const activeCols = getActiveColumns();
+      if (!activeCols.length) return alert('Select at least one column before exporting.');
+
+      const formatted = records.map(r => {
+        const rowObj = {};
+        for (const col of activeCols) {
+          rowObj[col.label] = getCellValue(r, col.key);
+        }
+        return rowObj;
+      });
 
       const ws = XLSX.utils.json_to_sheet(formatted);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Books_Data');
       const stamp = new Date().toISOString().slice(0, 10);
       XLSX.writeFile(wb, 'Amazon_Books_Final_' + stamp + '.xlsx');
-      log('Exported ' + formatted.length + ' rows to Excel.', 'ok');
+      log('Exported ' + formatted.length + ' rows with ' + activeCols.length + ' columns to Excel.', 'ok');
     }
 
+    renderColumnManager();
     renderSavedRules();
     updateInputCounters();
     renderTable();
