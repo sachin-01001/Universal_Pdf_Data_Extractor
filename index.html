@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal Book Catalog & Amazon Enrichment Studio (v8)</title>
+  <title>Universal Book Catalog & Amazon Enrichment Studio (v9)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
@@ -413,7 +413,7 @@
 </head>
 <body>
   <header>
-    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v8 Smart Format Memory</span></h1>
+    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v9 Smart Format Memory</span></h1>
     <div style="display:flex; gap:10px; align-items:center;">
       <span class="status-pill" id="serverStatus">
         <span class="dot" id="serverDot"></span>
@@ -603,7 +603,7 @@
     </div>
 
     <!-- Live Activity Log -->
-    <div class="log-box" id="logBox">Ready. v8 uses AI/format detection once to save a reusable rule for a PDF format, then reuses saved rules automatically with minimal AI dependency.</div>
+    <div class="log-box" id="logBox">Ready. v9 uses AI/format detection once to save a reusable rule for a PDF format, then reuses saved rules automatically with minimal AI dependency.</div>
 
     <!-- Unified Output Table -->
     <div class="table-wrap">
@@ -627,7 +627,7 @@
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-    const STORAGE_RULES_KEY = 'book_extractor_format_rules_v8';
+    const STORAGE_RULES_KEY = 'book_extractor_format_rules_v9';
     const STORAGE_RECORDS_KEY = 'book_extractor_records_backup_v4';
     const STORAGE_JOB_KEY = 'book_extractor_last_job_v6';
     const STORAGE_COLS_KEY = 'book_extractor_column_layout_v7';
@@ -1258,18 +1258,50 @@
       }
     }
 
+    function appendExtractedToTitleAuthorBox(extractedRows) {
+      if (!Array.isArray(extractedRows) || !extractedRows.length) return 0;
+      const taBox = document.getElementById('titleAuthorList');
+      const existingLines = (taBox.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const existingSet = new Set(existingLines.map(s => s.toLowerCase()));
+      let added = 0;
+
+      for (const r of extractedRows) {
+        const t = (r.title || r.isbn || '').trim();
+        const a = (r.author || '').trim();
+        if (!t) continue;
+        const formatted = a ? (t + ' - ' + a) : t;
+        const key = formatted.toLowerCase();
+        if (!existingSet.has(key)) {
+          existingSet.add(key);
+          existingLines.push(formatted);
+          added++;
+        }
+      }
+
+      taBox.value = existingLines.join('\n');
+      updateInputCounters();
+      return added;
+    }
+
     async function extractPdfsOnly() {
       const files = Array.from(document.getElementById('pdfFiles').files || []);
       if (!files.length) return alert('Please select at least one PDF file.');
       const instruction = document.getElementById('nlRuleInput').value.trim();
 
+      const allExtracted = [];
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         updateProgressBar(i, files.length, 'Extracting PDF ' + (i + 1) + ' of ' + files.length, file.name, true);
         const rows = await extractBooksFromPdfFile(file, instruction);
+        allExtracted.push(...rows);
         appendUniqueRecords(rows);
       }
-      updateProgressBar(files.length, files.length, 'PDF Extraction Completed', 'Done', false);
+
+      const addedToBox = appendExtractedToTitleAuthorBox(allExtracted);
+      updateProgressBar(files.length, files.length, 'PDF Extraction Completed', addedToBox + ' added to Title + Author box', false);
+      if (addedToBox > 0) {
+        log('Added ' + addedToBox + ' extracted Title + Author entries into Title + Author section. Click "Run Title + Author Queue" or "Run All Queued Tasks" to search on Amazon & fetch all bindings.', 'ok');
+      }
     }
 
     function parseIsbns() {
@@ -1490,11 +1522,22 @@
         const serverOnline = await checkServer();
 
         if (pdfBooks.length > 0) {
+          const movedToTa = appendExtractedToTitleAuthorBox(pdfBooks);
+          if (movedToTa > 0) {
+            log('Extracted ' + movedToTa + ' Title + Author entries from PDF into Title + Author queue.', 'ok');
+            for (const pb of pdfBooks) {
+              const tVal = (pb.title || '').trim();
+              const aVal = (pb.author || '').trim();
+              if (tVal && !titleAuthorItems.some(x => x.title.toLowerCase() === tVal.toLowerCase() && (x.author || '').toLowerCase() === aVal.toLowerCase())) {
+                titleAuthorItems.push({ title: tVal, author: aVal });
+              }
+            }
+          }
           if (enrichPdf && serverOnline) {
-            log('Enriching ' + pdfBooks.length + ' PDF books on ' + pdfDomain + '...');
+            log('Enriching ' + pdfBooks.length + ' PDF books one by one on ' + pdfDomain + ' (opening product pages & fetching all bindings)...');
             const enriched = await callHelperEndpoint('/api/enrich-pdf-books', { books: pdfBooks, domain: pdfDomain, resume: isResume }, 'Enriching PDF Books (' + pdfDomain + ')');
             const added = appendUniqueRecords(enriched.results || []);
-            log('PDF Enrichment (' + pdfDomain + ') added ' + added + ' new rows.', 'ok');
+            log('PDF Enrichment (' + pdfDomain + ') added ' + added + ' new binding rows.', 'ok');
           } else {
             appendUniqueRecords(pdfBooks);
             if (enrichPdf && !serverOnline) {
