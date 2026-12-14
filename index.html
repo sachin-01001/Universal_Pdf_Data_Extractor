@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal Book Catalog & Amazon Enrichment Studio (v7)</title>
+  <title>Universal Book Catalog & Amazon Enrichment Studio (v8)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
@@ -394,6 +394,13 @@
       align-items: center;
       gap: 6px;
     }
+    .rule-chip .rule-mode {
+      font-size: 0.68rem;
+      color: #4ade80;
+      background: rgba(34, 197, 94, 0.12);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
     .rule-chip button {
       background: none;
       border: none;
@@ -406,7 +413,7 @@
 </head>
 <body>
   <header>
-    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v7 Custom Columns</span></h1>
+    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v8 Smart Format Memory</span></h1>
     <div style="display:flex; gap:10px; align-items:center;">
       <span class="status-pill" id="serverStatus">
         <span class="dot" id="serverDot"></span>
@@ -478,9 +485,9 @@
 
     <!-- 4 Input Modules -->
     <div class="grid-2x2">
-      <!-- 1. Multi-PDF Extractor + Natural Language Rules -->
+      <!-- 1. Multi-PDF Extractor + AI Format Reader & Saved Rules -->
       <div class="card">
-        <h2>1. Multi-PDF Extractor <span class="badge">Source: PDF Name</span></h2>
+        <h2>1. Multi-PDF Extractor <span class="badge">AI Format Reader + Saved Rules</span></h2>
         <div class="section-site-bar">
           <label for="pdfSiteSelect">Extract / Enrich From Site:</label>
           <select id="pdfSiteSelect">
@@ -490,18 +497,19 @@
         </div>
         <div>
           <label for="pdfFiles">Upload Multiple PDFs (e.g. 2–5 catalogs at once)</label>
-          <input type="file" id="pdfFiles" accept="application/pdf" multiple style="width:100%;" />
+          <input type="file" id="pdfFiles" accept="application/pdf" multiple style="width:100%;" onchange="handlePdfSelectionChange()" />
         </div>
         <div>
-          <label for="nlRuleInput">Natural Language Format Instruction</label>
-          <textarea id="nlRuleInput" rows="2" style="width:100%;" placeholder="Example: Title is in bold/first line, author comes after 'by', ignore short description paragraphs, extract ISBN if present."></textarea>
+          <label for="nlRuleInput">Format Note / Instruction (Optional — AI reads PDF structure automatically)</label>
+          <textarea id="nlRuleInput" rows="2" style="width:100%;" placeholder="Example: Title - Author, or Author first, or ignore description/blurbs. Leave blank to let AI read format automatically."></textarea>
         </div>
         <div class="row-actions">
+          <button class="btn btn-secondary" onclick="analyzeAndSavePdfFormat(false)">🤖 AI Read & Save Format</button>
           <button class="btn btn-secondary" onclick="extractPdfsOnly()">Extract PDFs Only</button>
-          <button class="btn btn-secondary" onclick="saveCurrentRule()">💾 Save Rule for Format</button>
+          <button class="btn btn-secondary" onclick="analyzeAndSavePdfFormat(true)">💾 Save Custom Rule</button>
         </div>
         <div>
-          <label>Saved Format Rules (Auto-applied on matching PDFs):</label>
+          <label>Saved Format Rules (Auto-applied first without AI on matching PDFs):</label>
           <div class="saved-rules-list" id="savedRulesList"></div>
         </div>
       </div>
@@ -595,7 +603,7 @@
     </div>
 
     <!-- Live Activity Log -->
-    <div class="log-box" id="logBox">Ready. v7 lets you rearrange and choose columns (including Sales Rank position like #4 or #6) for both table view and Excel export.</div>
+    <div class="log-box" id="logBox">Ready. v8 uses AI/format detection once to save a reusable rule for a PDF format, then reuses saved rules automatically with minimal AI dependency.</div>
 
     <!-- Unified Output Table -->
     <div class="table-wrap">
@@ -619,7 +627,7 @@
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-    const STORAGE_RULES_KEY = 'book_extractor_format_rules_v2';
+    const STORAGE_RULES_KEY = 'book_extractor_format_rules_v8';
     const STORAGE_RECORDS_KEY = 'book_extractor_records_backup_v4';
     const STORAGE_JOB_KEY = 'book_extractor_last_job_v6';
     const STORAGE_COLS_KEY = 'book_extractor_column_layout_v7';
@@ -926,83 +934,242 @@
       } catch (e) { return []; }
     }
 
+    function persistSavedRules(rules) {
+      localStorage.setItem(STORAGE_RULES_KEY, JSON.stringify(rules));
+      renderSavedRules();
+    }
+
     function renderSavedRules() {
       const container = document.getElementById('savedRulesList');
       const rules = getSavedRules();
       if (!rules.length) {
-        container.innerHTML = '<span style="font-size:0.78rem; color:#64748b;">No saved rules yet.</span>';
+        container.innerHTML = '<span style="font-size:0.78rem; color:#64748b;">No saved format rules yet. Upload a PDF and click "AI Read & Save Format".</span>';
         return;
       }
-      container.innerHTML = rules.map((r, idx) =>
-        '<span class="rule-chip" title="' + escapeHtml(r.instruction) + '">' +
-        escapeHtml(r.name) +
-        ' <button onclick="deleteRule(' + idx + ')">×</button></span>'
-      ).join('');
+      container.innerHTML = rules.map((r, idx) => {
+        const modeTag = r.spec && r.spec.pair_delimiter ? ('delim:' + r.spec.pair_delimiter) : 'rule';
+        const titleAttr = (r.instruction || '') + (r.spec && r.spec.ai_summary ? (' | AI: ' + r.spec.ai_summary) : '');
+        return (
+          '<span class="rule-chip" title="' + escapeHtml(titleAttr) + '">' +
+          '<span onclick="applySavedRuleToEditor(' + idx + ')" style="cursor:pointer;">' + escapeHtml(r.name) + '</span>' +
+          '<span class="rule-mode">' + escapeHtml(modeTag) + '</span>' +
+          ' <button onclick="deleteRule(' + idx + ')">×</button></span>'
+        );
+      }).join('');
     }
 
-    function saveCurrentRule() {
-      const instruction = document.getElementById('nlRuleInput').value.trim();
-      if (!instruction) return alert('Write format instructions first.');
-      const name = prompt('Enter a short name for this PDF format rule (e.g., Penguin Catalog):', 'Format ' + (getSavedRules().length + 1));
-      if (!name) return;
+    function applySavedRuleToEditor(idx) {
       const rules = getSavedRules();
-      rules.push({ name, instruction, createdAt: Date.now() });
-      localStorage.setItem(STORAGE_RULES_KEY, JSON.stringify(rules));
-      renderSavedRules();
-      log('Saved PDF extraction rule: "' + name + '"', 'ok');
+      const rule = rules[idx];
+      if (!rule) return;
+      if (rule.instruction) {
+        document.getElementById('nlRuleInput').value = rule.instruction;
+      }
+      log('Selected saved PDF rule "' + rule.name + '" (reusable without AI call).', 'ok');
     }
 
     function deleteRule(idx) {
       const rules = getSavedRules();
       rules.splice(idx, 1);
-      localStorage.setItem(STORAGE_RULES_KEY, JSON.stringify(rules));
-      renderSavedRules();
+      persistSavedRules(rules);
     }
 
-    function parseInstructionConfig(instruction) {
+    function buildLocalRuleSpec(instruction, fileName = '') {
       const lower = (instruction || '').toLowerCase();
+      let pairDelimiter = 'auto';
+      if (lower.includes('dash') || lower.includes(' - ') || lower.includes('-')) pairDelimiter = 'dash';
+      else if (lower.includes('pipe') || lower.includes(' | ') || lower.includes('|')) pairDelimiter = 'pipe';
+      else if (lower.includes('comma') || lower.includes(',')) pairDelimiter = 'comma';
+      else if (lower.includes('by')) pairDelimiter = 'by';
+
       return {
-        authorAfterBy: lower.includes('by'),
-        ignoreDescription: lower.includes('ignore') || lower.includes('discription') || lower.includes('description'),
-        boldTitleHint: lower.includes('bold') || lower.includes('first line'),
-        raw: instruction
+        pair_delimiter: pairDelimiter,
+        author_first: lower.includes('author first') || lower.includes('author - title') || lower.includes('author before title'),
+        ignore_description: lower.includes('ignore') || lower.includes('discription') || lower.includes('description') || lower.includes('skip'),
+        file_hint: (fileName || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(),
+        learned_from: 'local_rule'
       };
     }
 
-    async function extractBooksFromPdfFile(file, instruction) {
-      const cfg = parseInstructionConfig(instruction);
+    function matchSavedRuleForFile(file, instruction) {
+      const rules = getSavedRules();
+      if (!rules.length) return null;
+      const instrTrim = (instruction || '').trim().toLowerCase();
+      if (instrTrim) {
+        const byInstr = rules.find(r => (r.instruction || '').trim().toLowerCase() === instrTrim);
+        if (byInstr) return byInstr;
+      }
+      if (file && file.name) {
+        const cleanFile = file.name.toLowerCase().replace(/\.pdf$/i, '').replace(/[^a-z0-9]+/g, ' ').trim();
+        const tokens = cleanFile.split(/\s+/).filter(t => t.length >= 3);
+        const byName = rules.find(r => {
+          const rName = (r.name || '').toLowerCase();
+          const fHint = (r.spec && r.spec.file_hint) || '';
+          return (cleanFile && rName.includes(cleanFile)) ||
+                 (fHint && cleanFile.includes(fHint)) ||
+                 tokens.some(tk => rName.includes(tk) || fHint.includes(tk));
+        });
+        if (byName) return byName;
+      }
+      return rules[rules.length - 1];
+    }
+
+    async function extractPageLinesFromPdf(pdf, pageNum) {
+      const page = await pdf.getPage(pageNum);
+      const textContent = await page.getTextContent();
+      const linesMap = new Map();
+      for (const item of textContent.items) {
+        const str = (item.str || '').trim();
+        if (!str) continue;
+        const y = Math.round(item.transform[5] / 4) * 4;
+        const fontName = (item.fontName || '').toLowerCase();
+        const isBold = fontName.includes('bold') || fontName.includes('black') || fontName.includes('heavy');
+        if (!linesMap.has(y)) linesMap.set(y, []);
+        linesMap.get(y).push({ str, x: item.transform[4], isBold });
+      }
+      const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
+      return sortedYs.map(y => {
+        const parts = linesMap.get(y).sort((a, b) => a.x - b.x);
+        return {
+          text: parts.map(pt => pt.str).join(' ').replace(/\s+/g, ' ').trim(),
+          hasBold: parts.some(pt => pt.isBold)
+        };
+      });
+    }
+
+    async function readSamplePagesText(file, maxSamplePages = 3) {
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      log('Reading "' + file.name + '" (' + pdf.numPages + ' pages)...');
+      const samples = [];
+      const limit = Math.min(pdf.numPages, maxSamplePages);
+      for (let p = 1; p <= limit; p++) {
+        const lines = await extractPageLinesFromPdf(pdf, p);
+        samples.push(lines.map(l => l.text).join('\n'));
+      }
+      return { pdf, samples };
+    }
 
+    async function analyzeAndSavePdfFormat(isManualSave = false) {
+      const files = Array.from(document.getElementById('pdfFiles').files || []);
+      const instruction = document.getElementById('nlRuleInput').value.trim();
+
+      if (!files.length && !instruction) {
+        return alert('Upload a PDF (or enter a format instruction) first.');
+      }
+
+      let spec = buildLocalRuleSpec(instruction, files[0] ? files[0].name : '');
+      let defaultName = files[0] ? files[0].name.replace(/\.pdf$/i, '') : ('Format ' + (getSavedRules().length + 1));
+
+      if (!isManualSave && files.length) {
+        const serverOnline = await checkServer();
+        const { samples } = await readSamplePagesText(files[0], 3);
+        if (serverOnline) {
+          try {
+            updateProgressBar(0, 1, 'AI Reading PDF Format...', files[0].name, true);
+            const res = await fetch(getServerBaseUrl() + '/api/analyze-pdf-format', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                sample_pages: samples,
+                instruction: instruction,
+                file_name: files[0].name
+              })
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (data && data.rule) {
+                spec = Object.assign({}, spec, data.rule);
+                spec.file_hint = files[0].name.toLowerCase().replace(/\.pdf$/i, '').replace(/[^a-z0-9]+/g, ' ').trim();
+              }
+            }
+          } catch (e) {
+            log('AI format analyzer fallback to smart local detector: ' + e.message, 'warn');
+          } finally {
+            updateProgressBar(1, 1, 'Format Read Complete', defaultName, false);
+          }
+        }
+      }
+
+      const promptLabel = isManualSave
+        ? 'Enter a short name for this saved PDF format rule:'
+        : 'Format detected! Save rule name (reusable without AI on similar PDFs):';
+      const ruleName = prompt(promptLabel, defaultName);
+      if (!ruleName) return;
+
+      const rules = getSavedRules();
+      const existingIdx = rules.findIndex(r => r.name.toLowerCase() === ruleName.trim().toLowerCase());
+      const entry = {
+        name: ruleName.trim(),
+        instruction: instruction || ('Auto-read format (' + spec.pair_delimiter + ')'),
+        spec: spec,
+        updatedAt: Date.now()
+      };
+      if (existingIdx >= 0) {
+        rules[existingIdx] = entry;
+      } else {
+        rules.push(entry);
+      }
+      persistSavedRules(rules);
+      log('Saved PDF format rule "' + entry.name + '" (delimiter: ' + spec.pair_delimiter + '). Future PDFs with this format will use the saved rule directly.', 'ok');
+    }
+
+    function splitTitleAndAuthorBySpec(rawLine, spec) {
+      let line = (rawLine || '').replace(/^(?:\d{1,3}[.)]\s*)/, '').trim();
+      if (!line) return null;
+
+      const delim = (spec && spec.pair_delimiter) || 'auto';
+      const authorFirst = Boolean(spec && spec.author_first);
+
+      let left = '';
+      let right = '';
+      let matched = false;
+
+      if (delim === 'by' || (delim === 'auto' && /\s+(?:by|BY|By)\s+/.test(line))) {
+        const m = line.match(/^(.+?)\s+(?:by|BY|By)\s+(.+)$/);
+        if (m) { left = m[1].trim(); right = m[2].trim(); matched = true; }
+      }
+      if (!matched && (delim === 'dash' || (delim === 'auto' && /\s[-–—]\s/.test(line)))) {
+        const m = line.match(/^(.+?)\s[-–—]\s(.+)$/);
+        if (m) { left = m[1].trim(); right = m[2].trim(); matched = true; }
+      }
+      if (!matched && (delim === 'pipe' || (delim === 'auto' && line.includes('|')))) {
+        const parts = line.split('|').map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 2) { left = parts[0]; right = parts.slice(1).join(' '); matched = true; }
+      }
+      if (!matched && (delim === 'comma' || (delim === 'auto' && line.includes(',')))) {
+        const idx = line.indexOf(',');
+        if (idx > 0) {
+          const l = line.slice(0, idx).trim();
+          const r = line.slice(idx + 1).trim();
+          if (l && r && r.length <= 75) { left = l; right = r; matched = true; }
+        }
+      }
+
+      if (!matched) return null;
+      return authorFirst ? { title: right, author: left } : { title: left, author: right };
+    }
+
+    async function extractBooksFromPdfFile(file, instruction) {
+      const matchedRule = matchSavedRuleForFile(file, instruction);
+      const spec = matchedRule && matchedRule.spec
+        ? Object.assign({}, buildLocalRuleSpec(instruction, file.name), matchedRule.spec)
+        : buildLocalRuleSpec(instruction, file.name);
+
+      if (matchedRule) {
+        log('Using saved format rule "' + matchedRule.name + '" for "' + file.name + '" (AI not required).', 'ok');
+      } else {
+        log('Reading "' + file.name + '" with smart format parser...');
+      }
+
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       const extracted = [];
       const isbnRegex = new RegExp('(?:97[89][- ]?)?\d{9}[\dX]', 'g');
       const sourceName = file.name;
 
       for (let p = 1; p <= pdf.numPages; p++) {
         updateProgressBar(p - 1, pdf.numPages, 'Reading PDF: ' + file.name, 'Page ' + p + ' of ' + pdf.numPages, true);
-        const page = await pdf.getPage(p);
-        const textContent = await page.getTextContent();
-
-        const linesMap = new Map();
-        for (const item of textContent.items) {
-          const str = (item.str || '').trim();
-          if (!str) continue;
-          const y = Math.round(item.transform[5] / 4) * 4;
-          const fontName = (item.fontName || '').toLowerCase();
-          const isBold = fontName.includes('bold') || fontName.includes('black') || fontName.includes('heavy');
-          if (!linesMap.has(y)) linesMap.set(y, []);
-          linesMap.get(y).push({ str, x: item.transform[4], isBold });
-        }
-
-        const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
-        const lines = sortedYs.map(y => {
-          const parts = linesMap.get(y).sort((a, b) => a.x - b.x);
-          return {
-            text: parts.map(pt => pt.str).join(' ').replace(/\s+/g, ' ').trim(),
-            hasBold: parts.some(pt => pt.isBold)
-          };
-        });
+        const lines = await extractPageLinesFromPdf(pdf, p);
 
         let currentBook = null;
         for (let i = 0; i < lines.length; i++) {
@@ -1010,18 +1177,18 @@
           if (!line || line.length < 2) continue;
           if (/^page\s+\d+/i.test(line)) continue;
 
-          const byMatch = line.match(/^(.+?)\s+(?:by|BY|By)\s+([A-Z][A-Za-z .'-]{2,60})$/);
-          const standaloneBy = line.match(/^(?:by|BY|By)[:\s]+([A-Z][A-Za-z .'-]{2,60})$/);
+          const pair = splitTitleAndAuthorBySpec(line, spec);
+          const standaloneBy = line.match(/^(?:by|BY|By)[:\s]+([A-Z][A-Za-z .'-]{1,70})$/);
           const rawIsbns = line.match(isbnRegex) || [];
           const isbnFound = rawIsbns.map(x => x.replace(/[- ]/g, '')).find(x => x.length === 10 || x.length === 13);
 
-          if (byMatch) {
+          if (pair && pair.title) {
             if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
             currentBook = {
               source: sourceName,
               isbn: isbnFound || '',
-              title: byMatch[1].trim(),
-              author: byMatch[2].trim(),
+              title: pair.title,
+              author: pair.author || '',
               binding: '',
               publisher: '',
               weight: '',
@@ -1033,12 +1200,12 @@
             };
           } else if (standaloneBy && currentBook && !currentBook.author) {
             currentBook.author = standaloneBy[1].trim();
-          } else if (lines[i].hasBold && line.length >= 3 && line.length <= 120 && !isbnFound) {
+          } else if (lines[i].hasBold && line.length >= 3 && line.length <= 130 && !isbnFound) {
             if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
             currentBook = {
               source: sourceName,
               isbn: '',
-              title: line,
+              title: line.replace(/^(?:\d{1,3}[.)]\s*)/, '').trim(),
               author: '',
               binding: '',
               publisher: '',
@@ -1068,7 +1235,7 @@
             } else if (!currentBook.isbn) {
               currentBook.isbn = isbnFound;
             }
-          } else if (!cfg.ignoreDescription && currentBook && !currentBook.author && line.length < 60 && /^[A-Z][a-z]+\s+[A-Z][a-z]+/.test(line)) {
+          } else if (!spec.ignore_description && currentBook && !currentBook.author && line.length < 65 && /^[A-Z][a-z]+\s+[A-Z][a-z]+/.test(line)) {
             currentBook.author = line;
           }
         }
@@ -1078,8 +1245,17 @@
       }
 
       updateProgressBar(pdf.numPages, pdf.numPages, 'PDF Read Complete: ' + file.name, extracted.length + ' books found', false);
-      log('Extracted ' + extracted.length + ' candidate entries from "' + file.name + '".', 'ok');
+      log('Extracted ' + extracted.length + ' candidate entries from "' + file.name + '".', extracted.length ? 'ok' : 'warn');
       return extracted;
+    }
+
+    function handlePdfSelectionChange() {
+      const files = Array.from(document.getElementById('pdfFiles').files || []);
+      if (!files.length) return;
+      const matched = matchSavedRuleForFile(files[0], document.getElementById('nlRuleInput').value.trim());
+      if (matched) {
+        log('Matched saved rule "' + matched.name + '" for "' + files[0].name + '" — ready to extract directly.', 'ok');
+      }
     }
 
     async function extractPdfsOnly() {
