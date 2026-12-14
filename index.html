@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal Book Catalog & Amazon Enrichment Studio (v3)</title>
+  <title>Universal Book Catalog & Amazon Enrichment Studio (v3 Fixed)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
@@ -258,7 +258,7 @@
 </head>
 <body>
   <header>
-    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v3 Auto-Checkpoint & Resume</span></h1>
+    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v3 Fixed</span></h1>
     <div style="display:flex; gap:10px; align-items:center;">
       <span class="status-pill" id="serverStatus">
         <span class="dot" id="serverDot"></span>
@@ -367,7 +367,7 @@
     </div>
 
     <!-- Live Activity Log -->
-    <div class="log-box" id="logBox">Ready. v3 automatically saves progress to browser backup + server checkpoint (<code>progress_checkpoint.json</code>) so power/internet drops can resume where left off.</div>
+    <div class="log-box" id="logBox">Ready. v3 automatically saves progress to browser backup + server checkpoint (progress_checkpoint.json) so power/internet drops can resume where left off.</div>
 
     <!-- Unified Output Table -->
     <div class="table-wrap">
@@ -413,18 +413,26 @@
 
     let records = loadBackupRecords();
 
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
     function log(msg, type = 'info') {
       const box = document.getElementById('logBox');
       const time = new Date().toLocaleTimeString();
       const color = type === 'err' ? '#f87171' : type === 'ok' ? '#4ade80' : type === 'warn' ? '#fbbf24' : '#38bdf8';
-      box.innerHTML += `<div><span style="color:#64748b">[${time}]</span> <span style="color:${color}">${msg}</span></div>`;
+      box.innerHTML += '<div><span style="color:#64748b">[' + escapeHtml(time) + ']</span> <span style="color:' + color + '">' + escapeHtml(msg) + '</span></div>';
       box.scrollTop = box.scrollHeight;
     }
 
     function loadBackupRecords() {
       try {
         return JSON.parse(localStorage.getItem(STORAGE_RECORDS_KEY) || '[]');
-      } catch {
+      } catch (e) {
         return [];
       }
     }
@@ -438,11 +446,11 @@
     function appendUniqueRecords(newRows) {
       if (!Array.isArray(newRows) || !newRows.length) return 0;
       const existingKeys = new Set(
-        records.map(r => `${(r.isbn || '').toUpperCase()}|${(r.title || '').toLowerCase()}|${(r.binding || '').toLowerCase()}|${(r.site || '').toLowerCase()}`)
+        records.map(r => (r.isbn || '').toUpperCase() + '|' + (r.title || '').toLowerCase() + '|' + (r.binding || '').toLowerCase() + '|' + (r.site || '').toLowerCase())
       );
       let added = 0;
       for (const r of newRows) {
-        const key = `${(r.isbn || '').toUpperCase()}|${(r.title || '').toLowerCase()}|${(r.binding || '').toLowerCase()}|${(r.site || '').toLowerCase()}`;
+        const key = (r.isbn || '').toUpperCase() + '|' + (r.title || '').toLowerCase() + '|' + (r.binding || '').toLowerCase() + '|' + (r.site || '').toLowerCase();
         if (!existingKeys.has(key)) {
           existingKeys.add(key);
           records.push(r);
@@ -463,37 +471,45 @@
       };
     }
 
+    function getServerBaseUrl() {
+      let raw = (document.getElementById('serverUrl').value || 'http://127.0.0.1:8000').trim();
+      while (raw.endsWith('/')) {
+        raw = raw.slice(0, -1);
+      }
+      return raw;
+    }
+
     async function checkServer() {
-      const base = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
+      const base = getServerBaseUrl();
       const dot = document.getElementById('serverDot');
       const txt = document.getElementById('serverStatusText');
       const cpBadge = document.getElementById('checkpointBadge');
       try {
-        const res = await fetch(`${base}/health`);
+        const res = await fetch(base + '/health');
         if (res.ok) {
           dot.classList.add('online');
           txt.textContent = 'Local Helper Connected (Real Browser Ready)';
           try {
-            const stRes = await fetch(`${base}/api/checkpoint-status`);
+            const stRes = await fetch(base + '/api/checkpoint-status');
             if (stRes.ok) {
               const st = await stRes.json();
               cpBadge.textContent = st.exists
-                ? `Checkpoint Saved: ${st.completed_count} items / ${st.rows_count} rows`
+                ? 'Checkpoint Saved: ' + st.completed_count + ' items / ' + st.rows_count + ' rows'
                 : 'Checkpoint: None';
             }
-          } catch {}
+          } catch (e2) {}
           return true;
         }
       } catch (e) {}
       dot.classList.remove('online');
-      txt.textContent = 'Local Helper Offline (Run python server.py)';
+      txt.textContent = 'Local Helper Offline (Run py -3.12 server.py)';
       return false;
     }
 
     function getSavedRules() {
       try {
         return JSON.parse(localStorage.getItem(STORAGE_RULES_KEY) || '[]');
-      } catch { return []; }
+      } catch (e) { return []; }
     }
 
     function renderSavedRules() {
@@ -503,12 +519,11 @@
         container.innerHTML = '<span style="font-size:0.78rem; color:#64748b;">No saved rules yet.</span>';
         return;
       }
-      container.innerHTML = rules.map((r, idx) => `
-        <span class="rule-chip" title="${r.instruction}">
-          ${r.name}
-          <button onclick="deleteRule(${idx})">×</button>
-        </span>
-      `).join('');
+      container.innerHTML = rules.map((r, idx) =>
+        '<span class="rule-chip" title="' + escapeHtml(r.instruction) + '">' +
+        escapeHtml(r.name) +
+        ' <button onclick="deleteRule(' + idx + ')">×</button></span>'
+      ).join('');
     }
 
     function saveCurrentRule() {
@@ -520,7 +535,7 @@
       rules.push({ name, instruction, createdAt: Date.now() });
       localStorage.setItem(STORAGE_RULES_KEY, JSON.stringify(rules));
       renderSavedRules();
-      log(`Saved PDF extraction rule: "${name}"`, 'ok');
+      log('Saved PDF extraction rule: "' + name + '"', 'ok');
     }
 
     function deleteRule(idx) {
@@ -544,10 +559,10 @@
       const cfg = parseInstructionConfig(instruction);
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      log(`Reading "${file.name}" (${pdf.numPages} pages)...`);
+      log('Reading "' + file.name + '" (' + pdf.numPages + ' pages)...');
 
       const extracted = [];
-      const isbnRegex = /(?:97[89][- ]?)?\d{9}[\dX]/g;
+      const isbnRegex = new RegExp('(?:97[89][- ]?)?\d{9}[\dX]', 'g');
 
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
@@ -581,12 +596,13 @@
 
           const byMatch = line.match(/^(.+?)\s+(?:by|BY|By)\s+([A-Z][A-Za-z .'-]{2,60})$/);
           const standaloneBy = line.match(/^(?:by|BY|By)[:\s]+([A-Z][A-Za-z .'-]{2,60})$/);
-          const isbnFound = (line.match(isbnRegex) || []).map(x => x.replace(/[- ]/g, '')).find(x => x.length === 10 || x.length === 13);
+          const rawIsbns = line.match(isbnRegex) || [];
+          const isbnFound = rawIsbns.map(x => x.replace(/[- ]/g, '')).find(x => x.length === 10 || x.length === 13);
 
           if (byMatch) {
             if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
             currentBook = {
-              sourceInput: `PDF: ${file.name}`,
+              sourceInput: 'PDF: ' + file.name,
               isbn: isbnFound || '',
               title: byMatch[1].trim(),
               author: byMatch[2].trim(),
@@ -604,7 +620,7 @@
           } else if (lines[i].hasBold && line.length >= 3 && line.length <= 120 && !isbnFound) {
             if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
             currentBook = {
-              sourceInput: `PDF: ${file.name}`,
+              sourceInput: 'PDF: ' + file.name,
               isbn: '',
               title: line,
               author: '',
@@ -620,7 +636,7 @@
           } else if (isbnFound) {
             if (!currentBook) {
               currentBook = {
-                sourceInput: `PDF: ${file.name}`,
+                sourceInput: 'PDF: ' + file.name,
                 isbn: isbnFound,
                 title: '',
                 author: '',
@@ -645,7 +661,7 @@
         }
       }
 
-      log(`Extracted ${extracted.length} candidate entries from "${file.name}".`, 'ok');
+      log('Extracted ' + extracted.length + ' candidate entries from "' + file.name + '".', 'ok');
       return extracted;
     }
 
@@ -662,75 +678,79 @@
 
     function parseIsbns() {
       const raw = document.getElementById('isbnList').value || '';
-      const tokens = raw.split(/[\s,;
-]+/).map(s => s.replace(/[^0-9Xx]/g, '').toUpperCase()).filter(s => s.length === 10 || s.length === 13);
+      const tokens = raw.split(/[^0-9A-Za-z]+/).map(s => s.replace(/[^0-9Xx]/g, '').toUpperCase()).filter(s => s.length === 10 || s.length === 13);
       return Array.from(new Set(tokens));
     }
 
     function parseLinks() {
       const raw = document.getElementById('linkList').value || '';
-      return raw.split(/
-+/).map(s => s.trim()).filter(s => s.startsWith('http://') || s.startsWith('https://'));
+      return raw.split(/\r?\n/).map(s => s.trim()).filter(s => s.startsWith('http://') || s.startsWith('https://'));
     }
 
-    document.getElementById('isbnList').addEventListener('input', () => {
-      document.getElementById('isbnCountBadge').textContent = `${parseIsbns().length} ISBNs`;
-    });
-    document.getElementById('linkList').addEventListener('input', () => {
-      document.getElementById('linkCountBadge').textContent = `${parseLinks().length} Links`;
-    });
+    function updateInputCounters() {
+      document.getElementById('isbnCountBadge').textContent = parseIsbns().length + ' ISBNs';
+      document.getElementById('linkCountBadge').textContent = parseLinks().length + ' Links';
+    }
+
+    document.getElementById('isbnList').addEventListener('input', updateInputCounters);
+    document.getElementById('isbnList').addEventListener('change', updateInputCounters);
+    document.getElementById('linkList').addEventListener('input', updateInputCounters);
+    document.getElementById('linkList').addEventListener('change', updateInputCounters);
 
     async function callHelperEndpoint(endpoint, payload) {
-      const base = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
+      const base = getServerBaseUrl();
       const settings = getHelperSettings();
-      const body = { ...payload, ...settings };
-      const res = await fetch(`${base}${endpoint}`, {
+      const body = Object.assign({}, payload, settings);
+      const res = await fetch(base + endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       });
       if (!res.ok) {
         const errText = await res.text();
-        throw new Error(errText || `HTTP ${res.status}`);
+        throw new Error(errText || ('HTTP ' + res.status));
       }
       return res.json();
     }
 
     async function runIsbnQueue() {
+      updateInputCounters();
       const isbns = parseIsbns();
       if (!isbns.length) return alert('Paste at least one valid 10 or 13 digit ISBN.');
       const domain = document.getElementById('amazonDomain').value;
-      if (!(await checkServer())) return alert('Local Python Helper is offline. Run `python server.py` first.');
+      if (!(await checkServer())) return alert('Local Python Helper is offline. Run `py -3.12 server.py` first.');
 
-      log(`Starting exact ISBN lookup for ${isbns.length} ISBNs on ${domain} (auto-saving checkpoint)...`, 'warn');
+      log('Starting exact ISBN lookup for ' + isbns.length + ' ISBNs on ' + domain + '...', 'warn');
       try {
         const data = await callHelperEndpoint('/api/process-isbns', { isbns, domain, resume: false });
         const added = appendUniqueRecords(data.results || []);
         await checkServer();
-        log(`Completed ISBN queue: ${added} new rows added (${(data.results || []).length} total returned).`, 'ok');
+        log('Completed ISBN queue: ' + added + ' new rows added (' + (data.results || []).length + ' total returned).', 'ok');
       } catch (e) {
-        log(`ISBN Queue Error: ${e.message}`, 'err');
+        log('ISBN Queue Error: ' + e.message, 'err');
       }
     }
 
     async function runLinkQueue() {
+      updateInputCounters();
       const links = parseLinks();
       if (!links.length) return alert('Paste at least one URL.');
       const domain = document.getElementById('amazonDomain').value;
-      if (!(await checkServer())) return alert('Local Python Helper is offline. Run `python server.py` first.');
+      if (!(await checkServer())) return alert('Local Python Helper is offline. Run `py -3.12 server.py` first.');
 
-      log(`Starting link harvester for ${links.length} link(s) on ${domain} (auto-saving checkpoint)...`, 'warn');
+      log('Starting link harvester for ' + links.length + ' link(s) on ' + domain + '...', 'warn');
       try {
         const data = await callHelperEndpoint('/api/process-links', { links, domain, resume: false });
         const added = appendUniqueRecords(data.results || []);
         await checkServer();
-        log(`Completed Link queue: ${added} new binding rows added.`, 'ok');
+        log('Completed Link queue: ' + added + ' new binding rows added.', 'ok');
       } catch (e) {
-        log(`Link Queue Error: ${e.message}`, 'err');
+        log('Link Queue Error: ' + e.message, 'err');
       }
     }
 
     async function runUnifiedPipeline(isResume = false) {
+      updateInputCounters();
       let files = Array.from(document.getElementById('pdfFiles').files || []);
       let isbns = parseIsbns();
       let links = parseLinks();
@@ -742,21 +762,20 @@
         try {
           const savedJob = JSON.parse(localStorage.getItem(STORAGE_JOB_KEY) || 'null');
           if (savedJob) {
-            if (!isbns.length && savedJob.isbns?.length) {
+            if (!isbns.length && savedJob.isbns && savedJob.isbns.length) {
               isbns = savedJob.isbns;
               document.getElementById('isbnList').value = isbns.join('\n');
-              document.getElementById('isbnCountBadge').textContent = `${isbns.length} ISBNs`;
             }
-            if (!links.length && savedJob.links?.length) {
+            if (!links.length && savedJob.links && savedJob.links.length) {
               links = savedJob.links;
               document.getElementById('linkList').value = links.join('\n');
-              document.getElementById('linkCountBadge').textContent = `${links.length} Links`;
             }
+            updateInputCounters();
             if (savedJob.domain) domain = savedJob.domain;
             if (typeof savedJob.enrichPdf === 'boolean') enrichPdf = savedJob.enrichPdf;
             if (!instruction && savedJob.instruction) instruction = savedJob.instruction;
           }
-        } catch {}
+        } catch (e) {}
       }
 
       if (!files.length && !isbns.length && !links.length && !isResume) {
@@ -769,7 +788,7 @@
       const resBtn = document.getElementById('resumeBtn');
       btn.disabled = true;
       resBtn.disabled = true;
-      log(isResume ? `=== Resuming Unified Pipeline From Checkpoint (${domain}) ===` : `=== Starting Unified Pipeline (${domain}) ===`, 'warn');
+      log(isResume ? '=== Resuming Unified Pipeline From Checkpoint (' + domain + ') ===' : '=== Starting Unified Pipeline (' + domain + ') ===', 'warn');
 
       try {
         let pdfBooks = [];
@@ -782,10 +801,10 @@
 
         if (pdfBooks.length > 0) {
           if (enrichPdf && serverOnline) {
-            log(`Enriching ${pdfBooks.length} PDF books on ${domain} (with checkpoint)...`);
+            log('Enriching ' + pdfBooks.length + ' PDF books on ' + domain + '...');
             const enriched = await callHelperEndpoint('/api/enrich-pdf-books', { books: pdfBooks, domain, resume: isResume });
             const added = appendUniqueRecords(enriched.results || []);
-            log(`PDF Enrichment added ${added} new rows.`, 'ok');
+            log('PDF Enrichment added ' + added + ' new rows.', 'ok');
           } else {
             appendUniqueRecords(pdfBooks);
             if (enrichPdf && !serverOnline) {
@@ -798,10 +817,10 @@
           if (!serverOnline) {
             log('Skipped ISBNs because Local Helper is offline.', 'err');
           } else {
-            log(`Processing ISBN queue (skipping already-saved items if resuming)...`);
+            log('Processing ISBN queue...');
             const isbnRes = await callHelperEndpoint('/api/process-isbns', { isbns, domain, resume: isResume });
             const added = appendUniqueRecords(isbnRes.results || []);
-            log(`Added ${added} new exact-ISBN rows.`, 'ok');
+            log('Added ' + added + ' new exact-ISBN rows.', 'ok');
           }
         }
 
@@ -809,17 +828,17 @@
           if (!serverOnline) {
             log('Skipped Links because Local Helper is offline.', 'err');
           } else {
-            log(`Harvesting Link queue (skipping already-saved items if resuming)...`);
+            log('Harvesting Link queue...');
             const linkRes = await callHelperEndpoint('/api/process-links', { links, domain, resume: isResume });
             const added = appendUniqueRecords(linkRes.results || []);
-            log(`Added ${added} new link-harvested binding rows.`, 'ok');
+            log('Added ' + added + ' new link-harvested binding rows.', 'ok');
           }
         }
 
         await checkServer();
         log('=== Unified Pipeline Finished! Ready to Export Excel ===', 'ok');
       } catch (err) {
-        log(`Pipeline interrupted/error: ${err.message} — progress is saved; click "Resume From Checkpoint" once ready.`, 'err');
+        log('Pipeline interrupted/error: ' + err.message + ' — progress is saved; click "Resume From Checkpoint" once ready.', 'err');
         await checkServer();
       } finally {
         btn.disabled = false;
@@ -834,23 +853,23 @@
       );
       document.getElementById('rowCount').textContent = filtered.length;
       const tbody = document.getElementById('resultsBody');
-      tbody.innerHTML = filtered.map((r, i) => `
-        <tr>
-          <td>${i + 1}</td>
-          <td title="${r.sourceInput || ''}">${r.sourceInput || ''}</td>
-          <td>${r.isbn || ''}</td>
-          <td title="${r.title || ''}">${r.title || ''}</td>
-          <td title="${r.author || ''}">${r.author || ''}</td>
-          <td>${r.binding || ''}</td>
-          <td title="${r.publisher || ''}">${r.publisher || ''}</td>
-          <td>${r.weight || ''}</td>
-          <td>${r.pubDate || ''}</td>
-          <td>${r.currency || ''}</td>
-          <td>${r.price || ''}</td>
-          <td title="${r.salesRank || ''}">${r.salesRank || ''}</td>
-          <td>${r.site || ''}</td>
-        </tr>
-      `).join('');
+      tbody.innerHTML = filtered.map((r, i) =>
+        '<tr>' +
+        '<td>' + (i + 1) + '</td>' +
+        '<td title="' + escapeHtml(r.sourceInput) + '">' + escapeHtml(r.sourceInput) + '</td>' +
+        '<td>' + escapeHtml(r.isbn) + '</td>' +
+        '<td title="' + escapeHtml(r.title) + '">' + escapeHtml(r.title) + '</td>' +
+        '<td title="' + escapeHtml(r.author) + '">' + escapeHtml(r.author) + '</td>' +
+        '<td>' + escapeHtml(r.binding) + '</td>' +
+        '<td title="' + escapeHtml(r.publisher) + '">' + escapeHtml(r.publisher) + '</td>' +
+        '<td>' + escapeHtml(r.weight) + '</td>' +
+        '<td>' + escapeHtml(r.pubDate) + '</td>' +
+        '<td>' + escapeHtml(r.currency) + '</td>' +
+        '<td>' + escapeHtml(r.price) + '</td>' +
+        '<td title="' + escapeHtml(r.salesRank) + '">' + escapeHtml(r.salesRank) + '</td>' +
+        '<td>' + escapeHtml(r.site) + '</td>' +
+        '</tr>'
+      ).join('');
     }
 
     async function clearAllDataAndCheckpoint() {
@@ -860,9 +879,9 @@
       localStorage.removeItem(STORAGE_JOB_KEY);
       renderTable();
       try {
-        const base = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
-        await fetch(`${base}/api/reset-checkpoint`, { method: 'POST' });
-      } catch {}
+        const base = getServerBaseUrl();
+        await fetch(base + '/api/reset-checkpoint', { method: 'POST' });
+      } catch (e) {}
       await checkServer();
       log('Cleared table and reset checkpoint.', 'warn');
     }
@@ -888,11 +907,12 @@
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Books_Data');
       const stamp = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(wb, `Amazon_Books_Final_${stamp}.xlsx`);
-      log(`Exported ${formatted.length} rows to Excel.`, 'ok');
+      XLSX.writeFile(wb, 'Amazon_Books_Final_' + stamp + '.xlsx');
+      log('Exported ' + formatted.length + ' rows to Excel.', 'ok');
     }
 
     renderSavedRules();
+    updateInputCounters();
     renderTable();
     checkServer();
   </script>
