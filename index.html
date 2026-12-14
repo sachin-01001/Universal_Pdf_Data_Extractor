@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal Book Catalog & Amazon Enrichment Studio (v9)</title>
+  <title>Universal Book Catalog & Amazon Enrichment Studio (v10)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
@@ -413,7 +413,7 @@
 </head>
 <body>
   <header>
-    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v9 Smart Format Memory</span></h1>
+    <h1>📚 Universal Book Extractor & Amazon Enrichment Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v10 Smart Format Memory</span></h1>
     <div style="display:flex; gap:10px; align-items:center;">
       <span class="status-pill" id="serverStatus">
         <span class="dot" id="serverDot"></span>
@@ -603,7 +603,7 @@
     </div>
 
     <!-- Live Activity Log -->
-    <div class="log-box" id="logBox">Ready. v9 uses AI/format detection once to save a reusable rule for a PDF format, then reuses saved rules automatically with minimal AI dependency.</div>
+    <div class="log-box" id="logBox">Ready. v10 uses AI/format detection once to save a reusable rule for a PDF format, then reuses saved rules automatically with minimal AI dependency.</div>
 
     <!-- Unified Output Table -->
     <div class="table-wrap">
@@ -627,7 +627,7 @@
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-    const STORAGE_RULES_KEY = 'book_extractor_format_rules_v9';
+    const STORAGE_RULES_KEY = 'book_extractor_format_rules_v10';
     const STORAGE_RECORDS_KEY = 'book_extractor_records_backup_v4';
     const STORAGE_JOB_KEY = 'book_extractor_last_job_v6';
     const STORAGE_COLS_KEY = 'book_extractor_column_layout_v7';
