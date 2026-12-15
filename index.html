@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Universal Book Extractor Studio (v11 — Two-Page Workflow)</title>
+  <title>Universal Book Extractor Studio (v12 — Two-Page Workflow)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
@@ -497,7 +497,7 @@
 </head>
 <body>
   <header>
-    <h1>📚 Universal Book Extractor Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v11 Two-Page Workflow</span></h1>
+    <h1>📚 Universal Book Extractor Studio <span class="badge" style="color:#4ade80;border-color:#22c55e;">v12 Two-Page Workflow</span></h1>
     <div style="display:flex; gap:10px; align-items:center;">
       <span class="status-pill" id="serverStatus">
         <span class="dot" id="serverDot"></span>
@@ -604,24 +604,39 @@
       <div class="grid-2">
         <!-- PDF Working -->
         <div class="card">
-          <h2>PDF Working <span class="badge">Title + Author -> Title/Author Grid</span></h2>
+          <h2>PDF Working <span class="badge">Column-Aware + OCR + Grid Sync</span></h2>
           <div class="section-site-bar">
             <label for="pdfSiteSelect">Amazon Site For Extracted Books:</label>
-            <select id="pdfSiteSelect">
+            <select id="pdfSiteSelect" onchange="syncPdfSiteToTitleAuthor(this.value)">
               <option value="amazon.in">amazon.in (India - INR)</option>
               <option value="amazon.com">amazon.com (USA - USD)</option>
             </select>
           </div>
           <div>
-            <label for="pdfFiles">Upload PDF(s)</label>
+            <label for="pdfFiles">Upload PDF(s) (Text, Multi-Column Catalog, Invoice, or Scanned Image PDF)</label>
             <input type="file" id="pdfFiles" accept="application/pdf" multiple style="width:100%;" onchange="handlePdfSelectionChange()" />
+          </div>
+          <div class="row-actions">
+            <div style="flex:1; min-width:140px;">
+              <label for="ocrLangSelect">OCR Language (Scanned PDFs)</label>
+              <select id="ocrLangSelect" style="width:100%;">
+                <option value="eng">English (eng)</option>
+                <option value="eng+hin">English + Hindi (eng+hin)</option>
+                <option value="hin">Hindi (hin)</option>
+              </select>
+            </div>
+            <div style="width:145px;">
+              <label for="ocrMinConf">Min OCR Confidence %</label>
+              <input type="number" id="ocrMinConf" value="55" min="20" max="95" style="width:100%;" />
+            </div>
           </div>
           <div>
             <label for="nlRuleInput">Format Note / Rule (Optional — saved rules reuse automatically)</label>
-            <textarea id="nlRuleInput" rows="2" style="width:100%;" placeholder="Example: Title - Author, or Author first, or ignore description."></textarea>
+            <textarea id="nlRuleInput" rows="2" style="width:100%;" placeholder="Example: Title - Author, Author first, or ignore description/price."></textarea>
           </div>
           <div class="row-actions">
-            <button class="btn" onclick="extractPdfToTitleAuthorAndRun()">📄 Extract PDF -> Title/Author & Run</button>
+            <button class="btn" onclick="extractPdfToTitleAuthorAndRun(true)">📄 Extract PDF -> Grid & Run New Only</button>
+            <button class="btn btn-secondary" onclick="extractPdfOnlyToGrid()">📋 Extract To Grid Only</button>
             <button class="btn btn-secondary" onclick="analyzeAndSavePdfFormat(false)">🤖 AI Read & Save Format</button>
           </div>
           <div>
@@ -641,7 +656,7 @@
             </select>
           </div>
           <div class="row-actions" style="justify-content:space-between;">
-            <label style="margin:0;">Excel-style Title & Author Grid</label>
+            <label style="margin:0;">Excel-style Title & Author Grid (Verified Entries)</label>
             <div class="row-actions">
               <button class="btn btn-secondary btn-sm" onclick="addTitleAuthorRow('', '', true)">+ Add Row</button>
               <button class="btn btn-secondary btn-sm" onclick="clearTitleAuthorRows()">Clear Grid</button>
@@ -663,7 +678,7 @@
             </div>
           </div>
           <div class="row-actions">
-            <button class="btn" onclick="runTitleAuthorQueue()">✍️ Run Title + Author Working</button>
+            <button class="btn" onclick="runTitleAuthorQueue(false)">✍️ Run Full Title + Author Grid</button>
             <span class="badge" id="titleAuthorCountBadge">0 Entries</span>
           </div>
         </div>
@@ -1069,27 +1084,146 @@
       return rules[rules.length - 1];
     }
 
-    async function extractPageLinesFromPdf(pdf, pageNum) {
+    function syncPdfSiteToTitleAuthor(siteVal) {
+      if (!siteVal) return;
+      document.getElementById('titleAuthorSiteSelect').value = siteVal;
+    }
+
+    function isNoiseMetadataLine(line) {
+      const l = (line || '').trim();
+      if (!l || l.length < 2) return true;
+      if (/^(?:page\s+\d+|sr\.?\s*no|s\.?\s*no|item\s*#|qty|quantity|rate|amount|total|subtotal|grand\s+total|gst|cgst|sgst|igst|tax|invoice|date|bill\s+to|ship\s+to|hsn|sac)\b/i.test(l)) return true;
+      if (/^(?:rs\.?|inr|usd|\$|₹|€|£)\s*\d+/i.test(l)) return true;
+      if (/^(?:publisher|publication\s+date|binding|format|weight|dimensions|language|pages|mrp|price|discount|edition|imprint)\s*[:\-]/i.test(l)) return true;
+      if (/^\d+(?:\.\d+)?\s*(?:g|gm|gms|grams|kg|kgs|pages|pp)\b/i.test(l)) return true;
+      return false;
+    }
+
+    function stripNoiseTokensFromTitle(text) {
+      let t = (text || '').trim();
+      t = t.replace(/^(?:title|book\s*name|book\s*title|name)\s*[:\-]\s*/i, '');
+      t = t.replace(/\s+(?:rs\.?|inr|mrp|price|₹|\$)\s*[:\-]?\s*\d+(?:[.,]\d+)?.*$/i, '');
+      t = t.replace(/\s*\(\s*(?:paperback|hardcover|kindle|edition|rs\.?[^)]*|₹[^)]*)\s*\)\s*$/i, '');
+      return t.replace(/\s+/g, ' ').trim();
+    }
+
+    function cleanAuthorLabel(text) {
+      let a = (text || '').trim();
+      a = a.replace(/^(?:author|authors|written\s+by|by)\s*[:\-]?\s*/i, '');
+      a = a.replace(/\s+(?:rs\.?|inr|mrp|price|₹|\$)\s*[:\-]?\s*\d+(?:[.,]\d+)?.*$/i, '');
+      return a.replace(/\s+/g, ' ').trim();
+    }
+
+    async function extractColumnAwareLinesFromPdf(pdf, pageNum) {
       const page = await pdf.getPage(pageNum);
       const textContent = await page.getTextContent();
-      const linesMap = new Map();
+      const rawItems = [];
+
       for (const item of textContent.items) {
         const str = (item.str || '').trim();
         if (!str) continue;
-        const y = Math.round(item.transform[5] / 4) * 4;
+        const x = item.transform[4];
+        const y = item.transform[5];
+        const w = item.width || (str.length * 5);
         const fontName = (item.fontName || '').toLowerCase();
         const isBold = fontName.includes('bold') || fontName.includes('black') || fontName.includes('heavy');
-        if (!linesMap.has(y)) linesMap.set(y, []);
-        linesMap.get(y).push({ str, x: item.transform[4], isBold });
+        rawItems.push({ str, x, y, endX: x + w, isBold });
       }
-      const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
-      return sortedYs.map(y => {
-        const parts = linesMap.get(y).sort((a, b) => a.x - b.x);
+
+      if (!rawItems.length) return [];
+
+      const yBands = new Map();
+      for (const it of rawItems) {
+        const yKey = Math.round(it.y / 4) * 4;
+        if (!yBands.has(yKey)) yBands.set(yKey, []);
+        yBands.get(yKey).push(it);
+      }
+
+      const sortedYs = Array.from(yBands.keys()).sort((a, b) => b - a);
+      const columnChunks = [];
+
+      for (const y of sortedYs) {
+        const rowItems = yBands.get(y).sort((a, b) => a.x - b.x);
+        let currentChunk = [rowItems[0]];
+        for (let i = 1; i < rowItems.length; i++) {
+          const prev = rowItems[i - 1];
+          const curr = rowItems[i];
+          const gap = curr.x - prev.endX;
+          if (gap > 38) {
+            columnChunks.push(currentChunk);
+            currentChunk = [curr];
+          } else {
+            currentChunk.push(curr);
+          }
+        }
+        columnChunks.push(currentChunk);
+      }
+
+      const structured = columnChunks.map(parts => {
+        const startX = parts[0].x;
+        const y = parts[0].y;
+        const colBucket = Math.floor(startX / 220);
         return {
-          text: parts.map(pt => pt.str).join(' ').replace(/\s+/g, ' ').trim(),
-          hasBold: parts.some(pt => pt.isBold)
+          colBucket,
+          y,
+          text: parts.map(p => p.str).join(' ').replace(/\s+/g, ' ').trim(),
+          hasBold: parts.some(p => p.isBold)
         };
       });
+
+      structured.sort((a, b) => (a.colBucket - b.colBucket) || (b.y - a.y));
+      return structured;
+    }
+
+    async function ocrScannedPdfPage(pdf, pageNum, fileName) {
+      const serverOnline = await checkServer();
+      if (!serverOnline) {
+        log('Scanned page ' + pageNum + ' in "' + fileName + '" detected, lekin Local Helper offline hai (OCR nahi chal saka).', 'err');
+        return [];
+      }
+      try {
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 2.0 });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const imgB64 = canvas.toDataURL('image/png');
+
+        const lang = document.getElementById('ocrLangSelect').value || 'eng';
+        const minConf = Math.max(20, Math.min(95, parseFloat(document.getElementById('ocrMinConf').value || '55')));
+
+        const res = await fetch(getServerBaseUrl() + '/api/ocr-pdf-pages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pages: [{ page_num: pageNum, image_base64: imgB64 }],
+            lang,
+            min_confidence: minConf
+          })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (!data.ok) {
+          log('OCR Error (' + fileName + '): ' + (data.error || 'Unknown OCR error'), 'err');
+          return [];
+        }
+        const pRes = (data.pages && data.pages[0]) || null;
+        if (!pRes) return [];
+        if (pRes.low_confidence) {
+          log(pRes.warning || ('Page ' + pageNum + ': Low OCR confidence — skipped to prevent wrong book search.'), 'warn');
+          return [];
+        }
+        log('OCR Page ' + pageNum + ' ("' + fileName + '") succeeded with ' + pRes.confidence + '% confidence.', 'ok');
+        return (pRes.text || '')
+          .split(/\r?\n/)
+          .map(t => ({ text: t.trim(), hasBold: false, colBucket: 0 }))
+          .filter(x => x.text);
+      } catch (e) {
+        log('OCR Failed on Page ' + pageNum + ' ("' + fileName + '"): ' + e.message, 'err');
+        return [];
+      }
     }
 
     async function readSamplePagesText(file, maxSamplePages = 3) {
@@ -1098,7 +1232,10 @@
       const samples = [];
       const limit = Math.min(pdf.numPages, maxSamplePages);
       for (let p = 1; p <= limit; p++) {
-        const lines = await extractPageLinesFromPdf(pdf, p);
+        let lines = await extractColumnAwareLinesFromPdf(pdf, p);
+        if (!lines.length) {
+          lines = await ocrScannedPdfPage(pdf, p, file.name);
+        }
         samples.push(lines.map(l => l.text).join('\n'));
       }
       return { pdf, samples };
@@ -1112,10 +1249,10 @@
       let defaultName = files[0] ? files[0].name.replace(/\.pdf$/i, '') : ('Format ' + (getSavedRules().length + 1));
 
       if (!isManualSave && files.length) {
-        const serverOnline = await checkServer();
-        const { samples } = await readSamplePagesText(files[0], 3);
-        if (serverOnline) {
-          try {
+        try {
+          const serverOnline = await checkServer();
+          const { samples } = await readSamplePagesText(files[0], 3);
+          if (serverOnline) {
             updateProgressBar(0, 1, 'AI Reading PDF Format...', files[0].name, true);
             const res = await fetch(getServerBaseUrl() + '/api/analyze-pdf-format', {
               method: 'POST',
@@ -1126,8 +1263,11 @@
               const data = await res.json();
               if (data && data.rule) spec = Object.assign({}, spec, data.rule);
             }
-          } catch (e) {}
-          finally { updateProgressBar(1, 1, 'Format Read Complete', defaultName, false); }
+          }
+        } catch (e) {
+          log('Format analysis error on "' + files[0].name + '": ' + e.message, 'err');
+        } finally {
+          updateProgressBar(1, 1, 'Format Read Complete', defaultName, false);
         }
       }
 
@@ -1152,38 +1292,49 @@
       if (!cleanLine) return { title: '', author: '' };
       if (cleanLine.includes('\t')) {
         const parts = cleanLine.split('\t');
-        return { title: (parts[0] || '').trim(), author: parts.slice(1).join(' ').trim() };
+        return { title: stripNoiseTokensFromTitle(parts[0]), author: cleanAuthorLabel(parts.slice(1).join(' ')) };
       }
       const bySplit = cleanLine.match(/^(.+?)\s+(?:by|BY|By)\s+(.+)$/);
-      if (bySplit) return { title: bySplit[1].trim(), author: bySplit[2].trim() };
+      if (bySplit) return { title: stripNoiseTokensFromTitle(bySplit[1]), author: cleanAuthorLabel(bySplit[2]) };
       if (cleanLine.includes(' - ')) {
         const idx = cleanLine.lastIndexOf(' - ');
-        return { title: cleanLine.slice(0, idx).trim(), author: cleanLine.slice(idx + 3).trim() };
+        return { title: stripNoiseTokensFromTitle(cleanLine.slice(0, idx)), author: cleanAuthorLabel(cleanLine.slice(idx + 3)) };
       }
       if (cleanLine.includes(' | ')) {
         const parts = cleanLine.split(' | ');
-        return { title: parts[0].trim(), author: parts.slice(1).join(' ').trim() };
+        return { title: stripNoiseTokensFromTitle(parts[0]), author: cleanAuthorLabel(parts.slice(1).join(' ')) };
       }
       if (cleanLine.includes(' — ')) {
         const idx = cleanLine.lastIndexOf(' — ');
-        return { title: cleanLine.slice(0, idx).trim(), author: cleanLine.slice(idx + 3).trim() };
+        return { title: stripNoiseTokensFromTitle(cleanLine.slice(0, idx)), author: cleanAuthorLabel(cleanLine.slice(idx + 3)) };
       }
       if (cleanLine.includes(' – ')) {
         const idx = cleanLine.lastIndexOf(' – ');
-        return { title: cleanLine.slice(0, idx).trim(), author: cleanLine.slice(idx + 3).trim() };
+        return { title: stripNoiseTokensFromTitle(cleanLine.slice(0, idx)), author: cleanAuthorLabel(cleanLine.slice(idx + 3)) };
       }
       if (cleanLine.includes(',')) {
         const idx = cleanLine.indexOf(',');
         const left = cleanLine.slice(0, idx).trim();
         const right = cleanLine.slice(idx + 1).trim();
-        if (left && right && right.length <= 75) return { title: left, author: right };
+        if (left && right && right.length <= 75) {
+          return { title: stripNoiseTokensFromTitle(left), author: cleanAuthorLabel(right) };
+        }
       }
-      return { title: cleanLine, author: '' };
+      return { title: stripNoiseTokensFromTitle(cleanLine), author: '' };
     }
 
     function splitTitleAndAuthorBySpec(rawLine, spec) {
       let line = (rawLine || '').replace(/^(?:\d{1,3}[.)]\s*)/, '').trim();
-      if (!line) return null;
+      if (!line || isNoiseMetadataLine(line)) return null;
+
+      const labeledBoth = line.match(/^(?:title|book\s*name)\s*[:\-]\s*(.+?)\s*(?:\||-|–|—|;)\s*(?:author|by)\s*[:\-]\s*(.+)$/i);
+      if (labeledBoth) {
+        return {
+          title: stripNoiseTokensFromTitle(labeledBoth[1]),
+          author: cleanAuthorLabel(labeledBoth[2])
+        };
+      }
+
       const delim = (spec && spec.pair_delimiter) || 'auto';
       const authorFirst = Boolean(spec && spec.author_first);
       let left = '', right = '', matched = false;
@@ -1209,7 +1360,20 @@
         }
       }
       if (!matched) return null;
-      return authorFirst ? { title: right, author: left } : { title: left, author: right };
+
+      const tRaw = authorFirst ? right : left;
+      const aRaw = authorFirst ? left : right;
+      const tClean = stripNoiseTokensFromTitle(tRaw);
+      const aClean = cleanAuthorLabel(aRaw);
+      if (!tClean || isNoiseMetadataLine(tClean)) return null;
+      return { title: tClean, author: aClean };
+    }
+
+    function extractCleanIsbnFromLine(line) {
+      const m = (line || '').match(/(?:isbn(?:-1[03])?\s*[:#\-]?\s*)?((?:97[89][- ]?)?\d{9}[\dX])/i);
+      if (!m) return '';
+      const cleaned = m[1].replace(/[- ]/g, '').toUpperCase();
+      return (cleaned.length === 10 || cleaned.length === 13) ? cleaned : '';
     }
 
     async function extractBooksFromPdfFile(file, instruction) {
@@ -1218,42 +1382,60 @@
         ? Object.assign({}, buildLocalRuleSpec(instruction, file.name), matchedRule.spec)
         : buildLocalRuleSpec(instruction, file.name);
 
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let pdf;
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      } catch (err) {
+        const msg = (err && err.name === 'PasswordException')
+          ? 'Password-protected PDF hai ("' + file.name + '") — unlock karke upload karein.'
+          : 'Corrupt ya invalid PDF ("' + file.name + '"): ' + ((err && err.message) || 'Cannot read file');
+        log(msg, 'err');
+        updateProgressBar(0, 1, 'PDF Read Error', file.name, false);
+        return [];
+      }
+
       const extracted = [];
-      const isbnRegex = /(?:97[89][- ]?)?\d{9}[\dX]/gi;
+      const seenExtracted = new Set();
       const sourceName = file.name;
       let currentBook = null;
+      let totalLinesRead = 0;
+
+      function flushCurrentBook() {
+        if (!currentBook) return;
+        const cleanT = stripNoiseTokensFromTitle(currentBook.title || '');
+        const cleanA = cleanAuthorLabel(currentBook.author || '');
+        const cleanI = (currentBook.isbn || '').trim();
+        if (cleanT && !isNoiseMetadataLine(cleanT)) {
+          const dedupKey = cleanT.toLowerCase() + '|' + cleanA.toLowerCase() + '|' + cleanI;
+          if (!seenExtracted.has(dedupKey)) {
+            seenExtracted.add(dedupKey);
+            extracted.push(Object.assign({}, currentBook, { title: cleanT, author: cleanA, isbn: cleanI }));
+          }
+        }
+        currentBook = null;
+      }
 
       for (let p = 1; p <= pdf.numPages; p++) {
         updateProgressBar(p - 1, pdf.numPages, 'Reading PDF: ' + file.name, 'Page ' + p + ' of ' + pdf.numPages, true);
-        const lines = await extractPageLinesFromPdf(pdf, p);
+        let lines = await extractColumnAwareLinesFromPdf(pdf, p);
+
+        if (!lines.length) {
+          log('Page ' + p + ' of "' + file.name + '" has no selectable text — running local OCR...', 'info');
+          lines = await ocrScannedPdfPage(pdf, p, file.name);
+        }
+
+        totalLinesRead += lines.length;
 
         for (let i = 0; i < lines.length; i++) {
-          const line = lines[i].text;
+          const line = (lines[i].text || '').trim();
           if (!line || line.length < 2) continue;
-          if (/^page\s+\d+/i.test(line)) continue;
 
-          const pair = splitTitleAndAuthorBySpec(line, spec);
-          const standaloneBy = line.match(/^(?:by|BY|By)[:\s]+([A-Z][A-Za-z .'-]{1,70})$/);
-          const rawIsbns = line.match(isbnRegex) || [];
-          const isbnFound = rawIsbns.map(x => x.replace(/[- ]/g, '')).find(x => x.length === 10 || x.length === 13);
+          const isbnFound = extractCleanIsbnFromLine(line);
+          const labeledTitleMatch = line.match(/^(?:title|book\s*name|book\s*title)\s*[:\-]\s*(.+)$/i);
+          const labeledAuthorMatch = line.match(/^(?:author|authors|written\s+by|by)\s*[:\-]\s*(.+)$/i);
 
-          if (pair && pair.title) {
-            if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
-            currentBook = {
-              source: sourceName, isbn: isbnFound || '', title: pair.title, author: pair.author || '',
-              binding: '', publisher: '', weight: '', pubDate: '', currency: '', price: '', salesRank: '', site: 'PDF Local'
-            };
-          } else if (standaloneBy && currentBook && !currentBook.author) {
-            currentBook.author = standaloneBy[1].trim();
-          } else if (lines[i].hasBold && line.length >= 3 && line.length <= 130 && !isbnFound) {
-            if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
-            currentBook = {
-              source: sourceName, isbn: '', title: line.replace(/^(?:\d{1,3}[.)]\s*)/, '').trim(), author: '',
-              binding: '', publisher: '', weight: '', pubDate: '', currency: '', price: '', salesRank: '', site: 'PDF Local'
-            };
-          } else if (isbnFound) {
+          if (isbnFound && line.replace(/(?:isbn(?:-1[03])?\s*[:#\-]?\s*)/i, '').replace(/[- ]/g, '').toUpperCase() === isbnFound) {
             if (!currentBook) {
               currentBook = {
                 source: sourceName, isbn: isbnFound, title: '', author: '',
@@ -1262,15 +1444,79 @@
             } else if (!currentBook.isbn) {
               currentBook.isbn = isbnFound;
             }
-          } else if (!spec.ignore_description && currentBook && !currentBook.author && line.length < 65 && /^[A-Z][a-z]+\s+[A-Z][a-z]+/.test(line)) {
-            currentBook.author = line;
+            continue;
+          }
+
+          if (isNoiseMetadataLine(line)) continue;
+
+          if (labeledTitleMatch) {
+            flushCurrentBook();
+            const tPart = stripNoiseTokensFromTitle(labeledTitleMatch[1]);
+            if (tPart && !isNoiseMetadataLine(tPart)) {
+              currentBook = {
+                source: sourceName, isbn: isbnFound || '', title: tPart, author: '',
+                binding: '', publisher: '', weight: '', pubDate: '', currency: '', price: '', salesRank: '', site: 'PDF Local'
+              };
+            }
+            continue;
+          }
+
+          if (labeledAuthorMatch) {
+            const aPart = cleanAuthorLabel(labeledAuthorMatch[1]);
+            if (currentBook && !currentBook.author && aPart) {
+              currentBook.author = aPart;
+              if (isbnFound && !currentBook.isbn) currentBook.isbn = isbnFound;
+            }
+            continue;
+          }
+
+          const pair = splitTitleAndAuthorBySpec(line, spec);
+          if (pair && pair.title) {
+            flushCurrentBook();
+            currentBook = {
+              source: sourceName, isbn: isbnFound || '', title: pair.title, author: pair.author || '',
+              binding: '', publisher: '', weight: '', pubDate: '', currency: '', price: '', salesRank: '', site: 'PDF Local'
+            };
+            continue;
+          }
+
+          if (lines[i].hasBold && line.length >= 3 && line.length <= 130 && !isbnFound) {
+            const cleanedBold = stripNoiseTokensFromTitle(line.replace(/^(?:\d{1,3}[.)]\s*)/, ''));
+            if (cleanedBold && !isNoiseMetadataLine(cleanedBold)) {
+              flushCurrentBook();
+              currentBook = {
+                source: sourceName, isbn: '', title: cleanedBold, author: '',
+                binding: '', publisher: '', weight: '', pubDate: '', currency: '', price: '', salesRank: '', site: 'PDF Local'
+              };
+              continue;
+            }
+          }
+
+          if (!spec.ignore_description && currentBook && !currentBook.author && line.length <= 65 && /^[A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){1,4}$/.test(line)) {
+            currentBook.author = cleanAuthorLabel(line);
+            continue;
+          }
+
+          if (!currentBook && line.length >= 3 && line.length <= 115 && !isbnFound) {
+            const cleanedLine = stripNoiseTokensFromTitle(line.replace(/^(?:\d{1,3}[.)]\s*)/, ''));
+            if (cleanedLine && !isNoiseMetadataLine(cleanedLine)) {
+              currentBook = {
+                source: sourceName, isbn: '', title: cleanedLine, author: '',
+                binding: '', publisher: '', weight: '', pubDate: '', currency: '', price: '', salesRank: '', site: 'PDF Local'
+              };
+            }
           }
         }
       }
-      if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
+
+      flushCurrentBook();
+
+      if (totalLinesRead === 0) {
+        log('Empty PDF ya unreadable scan ("' + file.name + '"): koi text extract nahi ho saka.', 'warn');
+      }
 
       updateProgressBar(pdf.numPages, pdf.numPages, 'PDF Read Complete: ' + file.name, extracted.length + ' books found', false);
-      log('Extracted ' + extracted.length + ' entries from "' + file.name + '".', extracted.length ? 'ok' : 'warn');
+      log('Extracted ' + extracted.length + ' verified entries from "' + file.name + '".', extracted.length ? 'ok' : 'warn');
       return extracted;
     }
 
@@ -1363,13 +1609,14 @@
     }
 
     function appendExtractedToTitleAuthorBox(extractedRows) {
-      if (!Array.isArray(extractedRows) || !extractedRows.length) return 0;
+      if (!Array.isArray(extractedRows) || !extractedRows.length) return { addedCount: 0, newEntries: [] };
       const existingSet = new Set(
         taRows.filter(r => (r.title || '').trim()).map(r => (r.title || '').trim().toLowerCase() + '|' + (r.author || '').trim().toLowerCase())
       );
-      let added = 0;
+      let addedCount = 0;
+      const newEntries = [];
       for (const r of extractedRows) {
-        const t = (r.title || r.isbn || '').trim();
+        const t = (r.title || '').trim();
         const a = (r.author || '').trim();
         if (!t) continue;
         const key = t.toLowerCase() + '|' + a.toLowerCase();
@@ -1378,11 +1625,12 @@
           const emptyIdx = taRows.findIndex(item => !(item.title || '').trim() && !(item.author || '').trim());
           if (emptyIdx >= 0) taRows[emptyIdx] = { title: t, author: a };
           else taRows.push({ title: t, author: a });
-          added++;
+          addedCount++;
+          newEntries.push({ title: t, author: a });
         }
       }
       renderTitleAuthorGrid();
-      return added;
+      return { addedCount, newEntries };
     }
 
     function parseIsbns() {
@@ -1462,53 +1710,68 @@
       }
     }
 
-    async function runTitleAuthorQueue(isResume = false) {
+    async function runTitleAuthorQueue(isResume = false, overrideItems = null) {
       updateInputCounters();
-      const items = parseTitleAuthorEntries();
+      const items = Array.isArray(overrideItems) ? overrideItems : parseTitleAuthorEntries();
       if (!items.length && !isResume) return alert('Add at least one Title + Author row.');
       const domain = document.getElementById('titleAuthorSiteSelect').value || document.getElementById('amazonDomain').value;
-      if (!(await checkServer())) return alert('Local Helper Offline. Run run_server.bat first.');
+      if (!(await checkServer())) {
+        log('Local Helper Offline: Title + Author grid data preserved safely. Run run_server.bat and try again.', 'err');
+        return alert('Local Helper Offline. Grid data safe hai — run_server.bat start karke dobara run karein.');
+      }
       try {
         const data = await callHelperEndpoint('/api/process-title-author', { items, domain, resume: isResume }, 'Title + Author Working (' + domain + ')');
         const added = appendUniqueRecords(data.results || []);
         await checkServer();
         updateProgressBar(items.length || 1, items.length || 1, 'Title + Author Working Completed (' + domain + ')', 'Done', false);
-        log('Title + Author Working (' + domain + ') added ' + added + ' rows.', 'ok');
+        log('Title + Author Working (' + domain + ') added ' + added + ' binding rows.', 'ok');
       } catch (e) {
         updateProgressBar(0, items.length || 1, 'Title + Author Working Error', e.message, false);
-        log('Title + Author Working Error: ' + e.message, 'err');
+        log('Title + Author Working Error (grid & previous rows preserved): ' + e.message, 'err');
       }
     }
 
-    async function extractPdfToTitleAuthorAndRun() {
+    async function extractPdfOnlyToGrid() {
       const files = Array.from(document.getElementById('pdfFiles').files || []);
       if (!files.length) return alert('Select at least one PDF file.');
       const instruction = document.getElementById('nlRuleInput').value.trim();
       const pdfDomain = document.getElementById('pdfSiteSelect').value || document.getElementById('amazonDomain').value;
+      syncPdfSiteToTitleAuthor(pdfDomain);
 
       let allPdfBooks = [];
       for (let i = 0; i < files.length; i++) {
         const rows = await extractBooksFromPdfFile(files[i], instruction);
         allPdfBooks.push(...rows);
       }
-      const addedToGrid = appendExtractedToTitleAuthorBox(allPdfBooks);
-      log('Moved ' + addedToGrid + ' Title + Author entries from PDF into Title + Author grid.', 'ok');
+      const { addedCount } = appendExtractedToTitleAuthorBox(allPdfBooks);
+      log('Added ' + addedCount + ' new Title + Author entries into grid (Site synced: ' + pdfDomain + ').', addedCount ? 'ok' : 'warn');
+    }
 
-      const items = parseTitleAuthorEntries();
-      if (!items.length) return alert('PDF se Title/Author entries nahi mile.');
-      if (!(await checkServer())) return alert('Local Helper Offline. Run run_server.bat first.');
+    async function extractPdfToTitleAuthorAndRun(runNewOnly = true) {
+      const files = Array.from(document.getElementById('pdfFiles').files || []);
+      if (!files.length) return alert('Select at least one PDF file.');
+      const instruction = document.getElementById('nlRuleInput').value.trim();
+      const pdfDomain = document.getElementById('pdfSiteSelect').value || document.getElementById('amazonDomain').value;
+      syncPdfSiteToTitleAuthor(pdfDomain);
 
-      document.getElementById('titleAuthorSiteSelect').value = pdfDomain;
-      try {
-        const data = await callHelperEndpoint('/api/process-title-author', { items, domain: pdfDomain, resume: false }, 'PDF -> Title/Author Working (' + pdfDomain + ')');
-        const added = appendUniqueRecords(data.results || []);
-        await checkServer();
-        updateProgressBar(items.length, items.length, 'PDF -> Title/Author Working Completed', 'Done', false);
-        log('Extracted & enriched ' + added + ' rows on ' + pdfDomain + '.', 'ok');
-      } catch (e) {
-        updateProgressBar(0, items.length, 'PDF -> Title/Author Working Error', e.message, false);
-        log('Error: ' + e.message, 'err');
+      let allPdfBooks = [];
+      for (let i = 0; i < files.length; i++) {
+        const rows = await extractBooksFromPdfFile(files[i], instruction);
+        allPdfBooks.push(...rows);
       }
+
+      const { addedCount, newEntries } = appendExtractedToTitleAuthorBox(allPdfBooks);
+      const batchToRun = runNewOnly
+        ? (newEntries.length ? newEntries : allPdfBooks.map(b => ({ title: b.title, author: b.author || '' })).filter(x => x.title))
+        : parseTitleAuthorEntries();
+
+      if (!batchToRun.length) {
+        log('PDF se koi valid Title/Author nahi mila (existing grid & table rows safe hain).', 'warn');
+        return;
+      }
+
+      log('Syncing ' + batchToRun.length + ' verified entries to Title + Author Working on ' + pdfDomain + '...', 'info');
+      await runTitleAuthorQueue(false, batchToRun);
     }
 
     function runActivePageResume() {
