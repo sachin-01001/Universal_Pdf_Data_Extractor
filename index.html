@@ -1221,13 +1221,13 @@
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       const extracted = [];
-      const isbnRegex = new RegExp('(?:97[89][- ]?)?\d{9}[\dX]', 'g');
+      const isbnRegex = /(?:97[89][- ]?)?\d{9}[\dX]/gi;
       const sourceName = file.name;
+      let currentBook = null;
 
       for (let p = 1; p <= pdf.numPages; p++) {
         updateProgressBar(p - 1, pdf.numPages, 'Reading PDF: ' + file.name, 'Page ' + p + ' of ' + pdf.numPages, true);
         const lines = await extractPageLinesFromPdf(pdf, p);
-        let currentBook = null;
 
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i].text;
@@ -1266,8 +1266,8 @@
             currentBook.author = line;
           }
         }
-        if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
       }
+      if (currentBook && (currentBook.title || currentBook.isbn)) extracted.push(currentBook);
 
       updateProgressBar(pdf.numPages, pdf.numPages, 'PDF Read Complete: ' + file.name, extracted.length + ' books found', false);
       log('Extracted ' + extracted.length + ' entries from "' + file.name + '".', extracted.length ? 'ok' : 'warn');
